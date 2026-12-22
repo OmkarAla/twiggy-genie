@@ -15,6 +15,7 @@ import {
   type CartItemView,
 } from './cart';
 import { checkDishForUser } from './guardrails';
+import { etaMinutes, haversineKm } from './eta';
 
 export type ConfirmationView = {
   ok: true;
@@ -24,6 +25,7 @@ export type ConfirmationView = {
   restaurant: { id: string; name: string };
   items: CartItemView[];
   total: number;
+  eta_minutes: number;
   requires_extra_confirmation: boolean;
   message: string;
 };
@@ -108,6 +110,11 @@ export async function createConfirmation(db: Db, userId: string): Promise<Confir
     ? `Total ₹${cartView.total} is above ₹2,000. Ask the user to explicitly confirm the total before calling place_order with confirm_high_value=true.`
     : 'Show this preview to the user and call place_order with this confirmation_id only after they say yes.';
 
+  const eta = etaMinutes(
+    Math.max(...lines.map(({ dish }) => dish.prepMinutes)),
+    haversineKm(restaurant, { lat: user.lat, lng: user.lng }),
+  );
+
   return {
     ok: true,
     confirmation_id: id,
@@ -116,6 +123,7 @@ export async function createConfirmation(db: Db, userId: string): Promise<Confir
     restaurant: { id: restaurant.id, name: restaurant.name },
     items: cartView.items,
     total: cartView.total,
+    eta_minutes: eta,
     requires_extra_confirmation: requiresHighValue,
     message,
   };

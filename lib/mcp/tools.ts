@@ -160,6 +160,7 @@ const previewOutputSchema = z.object({
   restaurant: z.object({ id: z.string(), name: z.string() }),
   items: z.array(cartItemSchema),
   total: z.number(),
+  eta_minutes: z.number(),
   requires_extra_confirmation: z.boolean(),
   message: z.string(),
 });

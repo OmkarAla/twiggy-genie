@@ -25,6 +25,8 @@ import {
 
 export const MAX_STEPS = 12;
 
+const LLM_TIMEOUT = { firstChunkMs: 30_000, chunkMs: 30_000, stepMs: 75_000, totalMs: 180_000 };
+
 export type ChatMessage = { role: 'user' | 'assistant'; content: string };
 
 export type ToolCallTrace = {
@@ -216,6 +218,7 @@ export async function runGenieJson(
         messages: toModelMessages(messages),
         tools,
         stopWhen: isStepCount(MAX_STEPS),
+        timeout: LLM_TIMEOUT,
       }),
     );
     return {
@@ -282,6 +285,7 @@ export async function runGenieStream(
             messages: toModelMessages(messages),
             tools,
             stopWhen: isStepCount(MAX_STEPS),
+            timeout: LLM_TIMEOUT,
           });
           const callStarted = new Map<string, number>();
           for await (const part of result.fullStream) {
