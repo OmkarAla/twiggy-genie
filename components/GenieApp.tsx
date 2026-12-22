@@ -61,6 +61,7 @@ export function GenieApp({ initialProfile, initialCart, initialOrders }: Props) 
   const [profileOpen, setProfileOpen] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
+  const sendingRef = useRef(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const ordersRef = useRef(orders);
   ordersRef.current = orders;
@@ -177,7 +178,8 @@ export function GenieApp({ initialProfile, initialCart, initialOrders }: Props) 
   const send = useCallback(
     async (raw: string) => {
       const text = raw.trim();
-      if (!text || streaming) return;
+      if (!text || streaming || sendingRef.current) return;
+      sendingRef.current = true;
       setNotice(null);
       setMobileTab('chat');
 
@@ -192,7 +194,7 @@ export function GenieApp({ initialProfile, initialCart, initialOrders }: Props) 
       };
 
       const history = [...messages, userMsg]
-        .filter((m) => m.role === 'user' || m.role === 'assistant')
+        .filter((m) => (m.role === 'user' || m.role === 'assistant') && m.content.trim().length > 0)
         .map((m) => ({ role: m.role, content: m.content }));
 
       setMessages((prev) => [...prev, userMsg, assistantMsg]);
@@ -251,6 +253,7 @@ export function GenieApp({ initialProfile, initialCart, initialOrders }: Props) 
         );
       } finally {
         abortRef.current = null;
+        sendingRef.current = false;
         setStreaming(false);
         void refreshCartAndOrders();
       }

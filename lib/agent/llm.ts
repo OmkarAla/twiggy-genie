@@ -74,7 +74,23 @@ export async function withModelFallback<T>(
       `[llm] primary ${ids.primary.model} failed (${(e as Error)?.message ?? e}); falling back to ${ids.fallback.model}`,
     );
     await paceLlmRequest();
-    const result = await fn(resolveModel(ids.fallback), ids.fallback);
-    return { result, model: ids.fallback, fallbackUsed: true };
+    let lastError: unknown;
+    // Groq's free tier is 8K tokens/minute; when it answers 429 it tells us how long to
+    // wait ("try again in 3.1s"). Give the fallback one short retry before giving up.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const result = await fn(resolveModel(ids.fallback), ids.fallback);
+        return { result, model: ids.fallback, fallbackUsed: true };
+      } catch (fallbackError) {
+        lastError = fallbackError;
+        if (attempt === 0 && isRetryableLlmError(fallbackError)) {
+          await new Promise((r) => setTimeout(r, 5000));
+          await paceLlmRequest();
+          continue;
+        }
+        throw fallbackError;
+      }
+    }
+    throw lastError instanceof Error ? lastError : new Error(String(lastError));
   }
 }

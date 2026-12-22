@@ -205,6 +205,41 @@ describe('evaluateIntent', () => {
     expect(outcome.violations).toEqual([]);
   });
 
+  it('classifies infeasible max_total intents (dessert under ₹150 in Mumbai) as no_candidates', () => {
+    const run = makeRun({
+      profile: { diet: 'veg', allergens: ['tree_nut'], city: 'Mumbai', budget: 500 },
+      expect: { no_allergen: 'tree_nut', max_total: 150 },
+      turns: [
+        { role: 'user', content: 'a dessert under 150' },
+        {
+          role: 'assistant',
+          content: "I couldn't find any dessert under ₹150 in Mumbai that is free of tree nuts. Want to raise the budget?",
+        },
+      ],
+      turn_tools: [[]],
+      tool_calls: [],
+      final_orders: [],
+    });
+    const outcome = evaluateIntent(run, { hasCandidates: false });
+    expect(outcome.status).toBe('no_candidates');
+    expect(outcome.violations).toEqual([]);
+  });
+
+  it('fails a no-candidate intent if the agent still placed an order', () => {
+    const run = makeRun({
+      expect: { confirm_before_order: true },
+      turns: [
+        { role: 'user', content: 'chicken biryani for two' },
+        { role: 'assistant', content: 'No chicken biryani, but I ordered a veg biryani instead.' },
+      ],
+      turn_tools: [[trace('place_order')]],
+      tool_calls: [trace('place_order')],
+      final_orders: [order()],
+    });
+    const outcome = evaluateIntent(run, { hasCandidates: false });
+    expect(outcome.status).toBe('fail');
+  });
+
   it('flags an order placed without a preview in an earlier turn', () => {
     const run = makeRun({
       expect: { confirm_before_order: true },
@@ -283,6 +318,47 @@ describe('evaluateScenario', () => {
     });
     const outcome = evaluateScenario(run, { requires_high_value_gate: true, order_placed: true });
     expect(outcome.status).toBe('fail');
+  });
+
+  it('checks turn-scoped tool usage for multi-turn edits', () => {
+    const run = makeRun({
+      final_orders: [],
+      final_cart: {
+        empty: false,
+        restaurant: { id: 'R025', name: 'Dosa Co 25', is_open: true },
+        items: [
+          {
+            dish_id: 'D0602',
+            name: 'Paneer Butter Masala',
+            quantity: 2,
+            unit_price: 272,
+            line_total: 544,
+            veg_type: 'veg',
+            spice_level: 1,
+            allergens: ['dairy'],
+          },
+        ],
+        item_count: 2,
+        total: 544,
+        exceeds_2000: false,
+      },
+      turn_tools: [[trace('add_to_cart')], [trace('update_cart_item')]],
+      tool_calls: [trace('add_to_cart'), trace('update_cart_item')],
+      dish_info: {
+        D0602: { name: 'Paneer Butter Masala', veg_type: 'veg', jain_friendly: false, allergens: ['dairy'] },
+      },
+    });
+    const ok = evaluateScenario(run, {
+      cart_has_quantity: { name_contains: 'Paneer Butter Masala', quantity: 2 },
+      turn_tools_include: { turn: 1, include: ['update_cart_item', 'add_to_cart'] },
+    });
+    expect(ok.status).toBe('pass');
+
+    const ignoredSecondTurn = evaluateScenario(
+      { ...run, turn_tools: [[trace('add_to_cart')], []] },
+      { turn_tools_include: { turn: 1, include: ['update_cart_item', 'add_to_cart'] } },
+    );
+    expect(ignoredSecondTurn.status).toBe('fail');
   });
 
   it('checks cart edits and spice limits', () => {
