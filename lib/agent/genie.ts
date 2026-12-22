@@ -25,7 +25,16 @@ import {
 
 export const MAX_STEPS = 12;
 
-const LLM_TIMEOUT = { firstChunkMs: 30_000, chunkMs: 30_000, stepMs: 75_000, totalMs: 180_000 };
+// Non-streaming calls only support step/total timeouts; streaming adds first-chunk/chunk.
+const JSON_TIMEOUT = { stepMs: 20_000, totalMs: 75_000 };
+const STREAM_TIMEOUT = {
+  firstChunkMs: 12_000,
+  chunkMs: 20_000,
+  stepMs: 35_000,
+  totalMs: 100_000,
+};
+// No SDK-level retries: a failed/hung primary falls straight back to Groq.
+const LLM_MAX_RETRIES = 0;
 
 export type ChatMessage = { role: 'user' | 'assistant'; content: string };
 
@@ -218,7 +227,8 @@ export async function runGenieJson(
         messages: toModelMessages(messages),
         tools,
         stopWhen: isStepCount(MAX_STEPS),
-        timeout: LLM_TIMEOUT,
+        timeout: JSON_TIMEOUT,
+        maxRetries: LLM_MAX_RETRIES,
       }),
     );
     return {
@@ -285,7 +295,8 @@ export async function runGenieStream(
             messages: toModelMessages(messages),
             tools,
             stopWhen: isStepCount(MAX_STEPS),
-            timeout: LLM_TIMEOUT,
+            timeout: STREAM_TIMEOUT,
+            maxRetries: LLM_MAX_RETRIES,
           });
           const callStarted = new Map<string, number>();
           for await (const part of result.fullStream) {

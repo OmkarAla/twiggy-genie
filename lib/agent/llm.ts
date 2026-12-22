@@ -44,11 +44,28 @@ export function isRetryableLlmError(e: unknown): boolean {
   return false;
 }
 
+let nextSlotAt = 0;
+
+/**
+ * Optional client-side pacing for LLM requests (LLM_MIN_INTERVAL_MS).
+ * Spaces request starts across concurrent chats in this process so free-tier
+ * RPM limits (e.g. Gemini Flash-Lite 15 RPM) are not exceeded. Off by default.
+ */
+export async function paceLlmRequest(): Promise<void> {
+  const gap = Number(process.env.LLM_MIN_INTERVAL_MS ?? 0);
+  if (!gap || gap <= 0) return;
+  const now = Date.now();
+  const wait = Math.max(0, nextSlotAt - now);
+  nextSlotAt = Math.max(now, nextSlotAt) + gap;
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+}
+
 export async function withModelFallback<T>(
   fn: (model: LanguageModel, id: ModelId) => Promise<T>,
 ): Promise<{ result: T; model: ModelId; fallbackUsed: boolean }> {
   const ids = getModelIds();
   try {
+    await paceLlmRequest();
     const result = await fn(resolveModel(ids.primary), ids.primary);
     return { result, model: ids.primary, fallbackUsed: false };
   } catch (e) {
@@ -56,6 +73,7 @@ export async function withModelFallback<T>(
     console.warn(
       `[llm] primary ${ids.primary.model} failed (${(e as Error)?.message ?? e}); falling back to ${ids.fallback.model}`,
     );
+    await paceLlmRequest();
     const result = await fn(resolveModel(ids.fallback), ids.fallback);
     return { result, model: ids.fallback, fallbackUsed: true };
   }
