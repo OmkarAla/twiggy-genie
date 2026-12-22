@@ -112,6 +112,11 @@ export async function createSession(
   return { raw, expiresAt };
 }
 
+export async function deleteSession(db: Db, raw: string): Promise<void> {
+  if (!raw) return;
+  await db.delete(sessions).where(eq(sessions.tokenHash, hashToken(raw)));
+}
+
 export async function getUserBySessionToken(db: Db, raw: string): Promise<UserRow | null> {
   if (!raw) return null;
   const hash = hashToken(raw);
