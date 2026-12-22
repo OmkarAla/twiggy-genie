@@ -210,8 +210,8 @@ Bengaluru (12.9716, 77.5946), Mumbai (19.0760, 72.8777), Delhi (28.6139, 77.2090
 Hyderabad (17.3850, 78.4867), Chennai (13.0827, 80.2707), Pune (18.5204, 73.8567).
 Web users set address text; optional lat/lng (default city centre).
 `distance_km = haversine(restaurant, user)`, `travel_minutes = ceil(distance_km / 20 km/h ×
-60)`, `eta_minutes = prep_minutes + travel_minutes`. Restaurant-level ETA in search =
-min `prep_minutes` over the restaurant's matching dishes + travel.
+60)`, `eta_minutes = prep_minutes + travel_minutes`. Restaurant-level ETA (search and menu)
+= min `prep_minutes` over all of the restaurant's dishes + travel.
 
 **Search filters** (`search_restaurants` / `GET /api/restaurants`): `city` (default user's
 city), `cuisine`, `query` (matches restaurant name/cuisine or dish names), `veg` (true →
