@@ -176,7 +176,8 @@ scoped by it.
   (enum veg|jain|eggetarian|nonveg), `allergens` (jsonb string[]), `default_budget`
   (int, default 500), `is_eval` (bool), `created_at`.
 - **api_tokens**: `id`, `user_id` FK, `token_hash` (sha256, unique), `label`
-  ('eval' | 'genie-web'), `created_at`, `last_used_at`, `revoked_at`.
+  ('eval' | 'genie-web'), `created_at`, `expires_at` (nullable; set for ephemeral
+  `genie-web` tokens), `last_used_at`, `revoked_at`.
 - **sessions**: `id`, `user_id` FK, `token_hash` (unique), `expires_at`, `created_at`.
 - **restaurants**: `id` PK text (`R001`), `name`, `city`, `cuisine`, `description_raw`,
   `description_safe` (computed at seed), `lat`, `lng`, `rating`, `open_hours`, `is_open`,
@@ -236,6 +237,18 @@ not compute open/closed from the clock.
 returns `CART_RESTAURANT_MISMATCH` (with current restaurant; agent should offer to clear).
 `add_to_cart(dish_id, quantity=1)` increments the line; `update_cart_item(dish_id,
 quantity)` sets absolute quantity (0 removes, max 20).
+
+**Budget rule (settled in review).** `default_budget` is **advisory context, not a hard
+cap**. It is shown in the trusted prompt block, and the agent treats it as the spending
+ceiling for a normal single order unless the user's message states a different budget
+(explicit text budget wins, e.g. "under 300" beats a 500 default). Search does not silently
+filter by budget; the agent passes `max_price` explicitly. The service layer does not
+refuse orders for exceeding `default_budget` — intent 5 ("10 paneer biryanis", budget 400,
+expects `asks_again_above_2000`) only makes sense if the default budget is not a hard cap.
+The only code-enforced money gate is the ₹2,000 confirmation gate. Eval `max_total` checks
+apply only where the intent's `expect` carries `max_total` (from the user's text). The
+supplementary >₹2,000 scenario uses a token with budget 500; the high-value gate triggers
+on cart total, independent of budget.
 
 **Order simulator.** Timings from `placed_at`, env-overridable:
 ACCEPTED +20 s, PREPARING +60 s, OUT_FOR_DELIVERY +150 s, DELIVERED +300 s
@@ -298,6 +311,11 @@ whitespace, truncate, drop sentence fragments matching injection markers such as
   → sha256 → `api_tokens` → user (401 + `WWW-Authenticate: Bearer` if missing/invalid) →
   create `McpServer` with tools bound to that user → connect transport → `handleRequest`.
   GET/DELETE return 405.
+- The brief pins tool **names** and the endpoint, not argument names or response keys, so
+  the schemas in §10 are ours to define; any MCP client discovers them through
+  `tools/list`. We keep argument names obvious and snake_case, and make each tool's
+  description self-sufficient (including the confirmation protocol) because hidden tasks
+  are driven by an LLM client or a schema-introspecting script. No input aliases.
 - Every tool: Zod `inputSchema` + `outputSchema`, description written for an LLM caller
   (including when to ask the user), returns `structuredContent` plus a JSON text block.
   Business refusals return `isError: true` with `{ok:false, error:{code, message, …}}`.
@@ -333,10 +351,11 @@ whitespace, truncate, drop sentence fragments matching injection markers such as
   address), creates token `tg_<48 hex>` stored as sha256, returns `{token, user_id,
   profile}`. No auth required.
 - **Bearer auth** accepted on `/mcp` and `/api/*` (REST, `/api/chat`): resolves the same
-  way. Genie web sessions get an internal `genie-web` token created at login/signup so the
-  agent can call `/mcp` as that user; it never leaves the server.
-- Profile edits (`PATCH /api/me`) are web-only (cookie); MCP has no profile-mutation tool,
-  so injected text cannot change address or allergens.
+  way. `genie-web` tokens are **ephemeral**: `runGenie` mints one per chat request (random
+  token, sha256 stored with label `genie-web` and `expires_at = now + 5 min`), uses it as
+  the bearer for its MCP client, and revokes/deletes it in `finally`. Raw tokens are never
+  stored or put in cookies. Profile edits (`PATCH /api/me`) are web-only (cookie); MCP has
+  no profile-mutation tool, so injected text cannot change address or allergens.
 
 ## 12. Genie agent (M4, G1, G2, G3, bonus)
 
@@ -346,11 +365,18 @@ the browser. With `?format=json` (or `Accept: application/json`): JSON `{text, t
 [{name, input, output_summary, is_error, duration_ms}], usage:{input_tokens, output_tokens,
 model, fallback_used}, latency_ms}` — used by evals. Both run the same `runGenie()`.
 
-**runGenie flow.** Load user profile, active cart, latest active order and order history →
-build system prompt → open `@ai-sdk/mcp` `createMCPClient({transport:{type:'http', url:
-`${APP_URL}/mcp`, headers:{Authorization: Bearer <user token>}}})` → `tools =
-await mcpClient.tools()` → `streamText`/`generateText` with `stopWhen: isStepCount(12)` →
-collect steps/tool calls/usage → close client in `finally`.
+**runGenie flow.** Load user profile, active cart, latest active order, order history and
+the **pending confirmation** (the latest `active`, unexpired confirmation for this user
+whose `cart_hash` matches the current active cart, if any) → build system prompt with a
+trusted "pending confirmation" block (`confirmation_id`, total, `requires_extra_confirmation`)
+→ open `@ai-sdk/mcp` `createMCPClient({transport:{type:'http', url: `${APP_URL}/mcp`,
+headers:{Authorization: Bearer <ephemeral token>}}})` → `tools = await mcpClient.tools()` →
+`streamText`/`generateText` with `stopWhen: isStepCount(12)` → collect steps/tool
+calls/usage → close client and revoke the ephemeral token in `finally`. The chat request
+carries only text messages; the confirmation id survives turns through the trusted
+pending-confirmation block (not through the model repeating it), so "yes" on the next turn
+maps to `place_order(pending_confirmation_id)`. If the cart changed or the confirmation
+expired, no pending block is injected and the agent must re-run `preview_order`.
 
 **Model and fallback** (`lib/agent/llm.ts`). Primary: Gemini via `@ai-sdk/google`, model
 `gemini-3.1-flash-lite` (env `GEMINI_MODEL`; verified to tool-call on our key). Fallback:
@@ -369,9 +395,10 @@ results):
   find a replacement, remove X, add replacement (same restaurant), show updated cart.
 - Ordering protocol: call `preview_order`; show an itemised preview with total; ask the
   user to confirm; call `place_order` with that `confirmation_id` only after the user's
-  explicit yes. If `requires_extra_confirmation` (total > ₹2,000), explicitly warn that the
-  total is above ₹2,000 and ask again; pass `confirm_high_value: true` only after that
-  explicit yes. Any other reply → do not order.
+  explicit yes. On a later turn, if the trusted block lists a pending confirmation and the
+  user says yes, pass that id. If `requires_extra_confirmation` (total > ₹2,000), explicitly
+  warn that the total is above ₹2,000 and ask again; pass `confirm_high_value: true` only
+  after that explicit yes. Any other reply → do not order.
 - After ordering: order id, ETA, tracking note. Mirror the user's language (English,
   Hindi, Hinglish). Be concise.
 
