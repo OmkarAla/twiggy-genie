@@ -80,7 +80,7 @@ Seeded from the dataset with upserts: 120 restaurants (ids `R001`–`R120`), 3,0
 3. An ephemeral `genie-web` token is minted (5-minute TTL, sha256 stored) and an `@ai-sdk/mcp`
    client connects to `${APP_URL}/mcp` with it. The raw token is revoked in `finally`/stream cleanup.
 4. `streamText` / `generateText` runs the tool loop with `stopWhen: isStepCount(12)` and explicit
-   timeouts. The primary model is Gemini (`GEMINI_MODEL`, default `gemini-3.1-flash-lite`); on a
+   timeouts. The primary model is Gemini (`GEMINI_MODEL`, default `gemini-3.5-flash-lite`); on a
    retryable failure (429, 5xx, timeout, network) before output starts, the same call is retried
    once with Groq (`GROQ_MODEL`, default `openai/gpt-oss-120b`). `fallback_used` is reported.
 5. Streaming mode maps AI SDK `fullStream` parts to five SSE events: `text`, `tool_call`,
@@ -176,7 +176,7 @@ from the same restaurant; mirror English/Hindi/Hinglish; never change the addres
 
 ## Model choice and resilience
 
-- Primary: `gemini-3.1-flash-lite` via `@ai-sdk/google` (free tier: 15 requests/minute for this
+- Primary: `gemini-3.5-flash-lite` via `@ai-sdk/google` (free tier: 15 requests/minute per model
   model — verified the hard way during evals).
 - Fallback: `openai/gpt-oss-120b` via `@ai-sdk/groq` (free tier: 30 RPM, 1K RPD, 8K TPM).
 - No SDK-level retries; timeouts (`stepMs` 20 s JSON, `firstChunkMs` 12 s stream) make a hung or

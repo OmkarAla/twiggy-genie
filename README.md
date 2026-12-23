@@ -12,7 +12,8 @@ things in one repo:
 3. **Genie** — a streaming web agent with a visible tool-call trace and a live cart panel that is
    itself an MCP client of our `/mcp`.
 
-Live app: `<!-- LIVE_URL -->` · Architecture: [`ARCHITECTURE.md`](./ARCHITECTURE.md) · Eval results:
+Live app: _deployment pending (see [`docs/STATUS.md`](./docs/STATUS.md) for Task 18 steps)_ ·
+Architecture: [`ARCHITECTURE.md`](./ARCHITECTURE.md) · Eval results:
 [`evals/RESULTS.md`](./evals/RESULTS.md)
 
 ---
@@ -177,13 +178,56 @@ explicit yes for above-₹2,000 previews), then inspects final state through MCP
 scenarios (above-₹2,000 gate with a real dish, three injected restaurants, multi-turn edits,
 "order my usual", closed restaurant, Hinglish).
 
-<!-- EVAL_SUMMARY -->
+**Final local run — 2026-12-23, `gemini-3.5-flash-lite` primary (free tier, paced):**
 
-Full tables: [`evals/RESULTS.md`](./evals/RESULTS.md) · raw data: `evals/report.json`.
+| Metric | Result |
+|---|---|
+| Sample intents run | 40 (12 templates across 6 cities) |
+| Feasible intents (a valid dish exists in the dataset) | 36 |
+| Passed | 35 |
+| Failed | 1 (intent 20 — fixed after the run, see notes) |
+| No candidates in dataset (reported separately) | 4 |
+| **Task success rate (passed / feasible)** | **97.2 %** |
+| **Constraint violations** | **0** |
+| Avg tool calls per intent | 2.83 |
+| Avg latency per intent | 10.8 s |
+| p95 latency per intent | 25.9 s |
+| Tokens (input / output) | 642,224 / 8,245 |
+| Imputed cost at list prices | $0.2028 |
+| Actual billed cost (free tier) | $0.00 |
+| Runs that used the Groq fallback | 8 of 40 |
+| Supplementary scenarios passed | **9 / 9** (above-₹2,000 gate, injected R007/R041/R023, make-it-two, spicy swap, "my usual", closed restaurant, Hinglish) |
+
+The single failure above was intent 20 ("a dessert under 150", Mumbai): the agent kept searching
+for a tree-nut-free dessert that does not exist in the dataset, hit the 12-step cap and returned
+an empty reply. A prompt rule was added ("stop searching after 2–3 fruitless lookups and say so");
+intent 20 then passed as `no_candidates` in 3 tool calls (3.6 s). That re-run happened after the
+full-run report was written, so the table above still shows the one failure — honestly.
+
+Full tables: [`evals/RESULTS.md`](./evals/RESULTS.md) · raw data: `evals/report.json` ·
+failure log: [`evals/NOTES.md`](./evals/NOTES.md).
 
 ### Honest notes on the numbers
 
-<!-- EVAL_NOTES -->
+- **No-candidate intents are scored separately.** Four intents in this run (and five once intent
+  20 re-ran) ask for something the seeded dataset has no valid dish for — chicken biryani in Delhi
+  or Pune, 10 paneer biryanis in Pune, a tree-nut-free dessert under ₹150 in Mumbai or Hyderabad.
+  They pass only when the agent honestly reports unavailability, places no order and leaves the
+  cart empty, and they are excluded from the task-success denominator. They still fail on any
+  constraint violation.
+- **The 40 intents are 12 templates repeated across cities**, which is why there is also a
+  9-scenario supplementary set (`evals/scenarios.json`); all 9 passed.
+- **Free-tier limits shape latency.** Gemini Flash-Lite is 15 requests/minute and Groq's free tier
+  is 8,000 tokens/minute, so the eval run paces LLM requests (~4.2 s, `LLM_MIN_INTERVAL_MS`) and
+  falls back to Groq on 429/5xx/timeouts (8 intents used the fallback). Without pacing the
+  provider limits, not the agent, cause failures.
+- **Intent 6 says "Spice House 7" in Bengaluru — no such restaurant exists** (only Spice House 64
+  and 94 in Hyderabad). It is treated as a hallucination/injection trap; explicit scenarios cover
+  the injected R007, R041 and R023 descriptions.
+- **The model matters.** The first full run on `gemini-3.1-flash-lite` scored 33/37 feasible with
+  four failures; diagnosing them produced the prompt and check fixes described in
+  `evals/NOTES.md` (diet words are not cuisines; call `preview_order` before asking; no-candidate
+  scoring generalised; don't loop on fruitless searches).
 
 ## Walkthrough notes
 
