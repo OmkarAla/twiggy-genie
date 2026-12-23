@@ -6,7 +6,7 @@ export type ModelId = { provider: 'google' | 'groq'; model: string };
 
 export function getModelIds(): { primary: ModelId; fallback: ModelId } {
   return {
-    primary: { provider: 'google', model: process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite' },
+    primary: { provider: 'google', model: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite' },
     fallback: { provider: 'groq', model: process.env.GROQ_MODEL || 'openai/gpt-oss-120b' },
   };
 }

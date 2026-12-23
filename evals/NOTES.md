@@ -61,11 +61,25 @@
   turn called a cart-mutating tool (`update_cart_item` or `add_to_cart`), rather than dictating
   which of the two valid edits the agent uses.
 
+### Failure 5 — a tool-loop ran into the step cap on a no-candidate request (intent 20)
+
+- **Symptom:** in the final full run, intent 20 ("a dessert under 150", Mumbai) called 12 tools and
+  ended with an empty reply (`no_candidates_honest` failed with `reply=""`) — the agent kept
+  searching for a safe dessert, hit `MAX_STEPS = 12`, and never produced a text answer.
+- **Root cause:** nothing told the model when to stop searching after a fruitless search.
+- **Fix:** rule 3 in the prompt: after 2–3 searches/menu lookups with nothing that fits, stop
+  searching and tell the user honestly what could not be found and what can be offered instead.
+  Re-run: intent 20 now answers in 3 tool calls (3.6 s) as `no_candidates`, and intent 1 still
+  passes. This single failure is the one left in the run-4 report (35/36 feasible, 97.2%); the
+  re-run after the prompt change passed.
+
 ### Free-tier rate limits observed
 
-- Gemini `gemini-3.1-flash-lite` free tier allows **15 requests/minute**; during the runs it also
-  returned occasional "model is currently experiencing high demand" (503) errors and a few calls
-  hung until timeout.
+- Gemini `gemini-3.1-flash-lite` free tier allows **15 requests/minute** and **500 requests/day**
+  per model; during the runs it also returned occasional "model is currently experiencing high
+  demand" (503) errors and a few calls hung until timeout. After the first full run exhausted
+  the 3.1-flash-lite daily quota, the final run used **`gemini-3.5-flash-lite`** (same 15 RPM,
+  its own daily quota) — that is the default `GEMINI_MODEL`.
 - Groq `openai/gpt-oss-120b` free tier allows **8,000 tokens/minute** (all Groq models on this
   key share that cap), which is enough for short single-step fallbacks but not for long
   multi-step turns.
