@@ -59,6 +59,12 @@ export function GenieApp({ initialProfile, initialCart, initialOrders }: Props) 
   const [notice, setNotice] = useState<string | null>(null);
   const [mobileTab, setMobileTab] = useState<MobileTab>('chat');
   const [profileOpen, setProfileOpen] = useState(false);
+  // Time-of-day suggestions are computed after mount so SSR (server timezone) and the
+  // browser (local timezone) never render different text and trip hydration.
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => {
+    setNow(new Date());
+  }, []);
 
   const abortRef = useRef<AbortController | null>(null);
   const sendingRef = useRef(false);
@@ -69,8 +75,8 @@ export function GenieApp({ initialProfile, initialCart, initialOrders }: Props) 
 
   const usual = useMemo(() => usualFromOrders(orders), [orders]);
   const suggestions = useMemo(
-    () => suggestionsFor(new Date(), usual, profile.city),
-    [usual, profile.city],
+    () => (now ? suggestionsFor(now, usual, profile.city) : []),
+    [now, usual, profile.city],
   );
   const activeOrder = orders.find((o) => !isTerminal(o.status)) ?? null;
 

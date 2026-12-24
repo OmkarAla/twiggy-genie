@@ -12,9 +12,9 @@ things in one repo:
 3. **Genie** — a streaming web agent with a visible tool-call trace and a live cart panel that is
    itself an MCP client of our `/mcp`.
 
-Live app: _deployment pending (see [`docs/STATUS.md`](./docs/STATUS.md) for Task 18 steps)_ ·
-Architecture: [`ARCHITECTURE.md`](./ARCHITECTURE.md) · Eval results:
-[`evals/RESULTS.md`](./evals/RESULTS.md)
+Live app: **https://twiggy-genie-theta-bay.vercel.app** (MCP endpoint:
+`https://twiggy-genie-theta-bay.vercel.app/mcp`) · Architecture:
+[`ARCHITECTURE.md`](./ARCHITECTURE.md) · Eval results: [`evals/RESULTS.md`](./evals/RESULTS.md)
 
 ---
 
