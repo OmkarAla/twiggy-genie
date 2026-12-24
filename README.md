@@ -15,6 +15,7 @@ things in one repo:
 Live app: **https://twiggy-genie-theta-bay.vercel.app** (MCP endpoint:
 `https://twiggy-genie-theta-bay.vercel.app/mcp`) · Architecture:
 [`ARCHITECTURE.md`](./ARCHITECTURE.md) · Eval results: [`evals/RESULTS.md`](./evals/RESULTS.md)
+(local) and [`evals/RESULTS-prod.md`](./evals/RESULTS-prod.md) (production)
 
 ---
 
@@ -206,6 +207,28 @@ full-run report was written, so the table above still shows the one failure — 
 
 Full tables: [`evals/RESULTS.md`](./evals/RESULTS.md) · raw data: `evals/report.json` ·
 failure log: [`evals/NOTES.md`](./evals/NOTES.md).
+
+**Production run — 2026-12-24 against `https://twiggy-genie-theta-bay.vercel.app`**
+(`gemini-3.5-flash-lite`, paced 3 s between turns):
+
+| Metric | Result |
+|---|---|
+| Sample intents run | 40 |
+| Feasible intents | 35 |
+| **Passed** | **35 (100 %)** |
+| Failed | 0 |
+| No candidates (reported separately) | 5 |
+| **Constraint violations** | **0** |
+| Avg tool calls per intent | 2.80 |
+| Avg latency per intent | 31.3 s (includes 3 s pacing) |
+| p95 latency per intent | 60.5 s |
+| Tokens (in / out) | 656,384 / 6,895 |
+| Imputed cost at list prices | $0.2103 (billed $0.00) |
+| Intents that used the Groq fallback | 1 |
+| Supplementary scenarios | **9 / 9** |
+
+MCP smoke on production: **24 / 24 checks pass**. Full table:
+[`evals/RESULTS-prod.md`](./evals/RESULTS-prod.md) · raw data: `evals/report-prod.json`.
 
 ### Honest notes on the numbers
 

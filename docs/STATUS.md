@@ -1,7 +1,10 @@
-# Status / deployment handoff — updated 2026-12-24 ~19:20 IST
+# Status — 2026-12-24 ~20:00 IST — ALL TASKS COMPLETE (1–18)
 
-Twiggy Genie: Tasks **1–17 complete**. **Task 18 (deploy) is live**; only the production eval
-numbers + final README touch-up remain.
+Twiggy Genie is built, tested, evaluated and deployed. Nothing is left to implement; optional
+polish only (see "Ideas if there is time" at the end). Plan:
+`docs/superpowers/plans/2026-12-22-twiggy-genie.md`; design:
+`docs/superpowers/specs/2026-12-22-twiggy-genie-design.md`; architecture: `ARCHITECTURE.md`;
+executor ledger (git-ignored): `.superpowers/sdd/2026-12-22-twiggy-genie/progress.md`.
 
 ## Deployed (2026-12-24)
 
@@ -24,12 +27,21 @@ numbers + final README touch-up remain.
 - **Secrets:** Vercel token, Neon URL and prod URL are in the git-ignored scratch file
   `.superpowers/sdd/2026-12-22-twiggy-genie/deploy-env.sh` (not in the repo). Rotate the Vercel
   token + Gemini/Groq keys after the hackathon (they were shared in chat).
-- **In progress at pause:** a full production eval run (`evals/run.ts --base-url <prod>
-  --pace-ms 3000 --out evals/report-prod.json --md evals/RESULTS-prod.md`) was moved to the
-  harness background (log: `.superpowers/sdd/2026-12-22-twiggy-genie/prod-eval-2.log`; an earlier
-  prod run reached intent 25 all pass/no_candidates before its detached process was killed).
-  When it finishes: add the production numbers to README (next to the local run-4 table), commit
-  `evals/report-prod.json`, `evals/RESULTS-prod.md`, README and this file, and push to `main`.
+- **Production eval (completed 2026-12-24 19:58 IST):** `evals/run.ts --base-url <prod>
+  --pace-ms 3000 --out evals/report-prod.json --md evals/RESULTS-prod.md` → **35/35 feasible
+  passed (100 %), 0 failed, 5 no_candidates, 0 constraint violations, scenarios 9/9**, avg 2.80
+  tool calls, avg latency 31.3 s (includes 3 s pacing), p95 60.5 s, 656,384 in / 6,895 out
+  tokens, imputed $0.2103 (billed $0.00), 1 Groq fallback. Results committed and linked from
+  README. (An earlier detached prod run was killed at intent 25; the harness-tracked rerun
+  completed cleanly.)
+
+## Ideas if there is time (optional, not required)
+
+- Connect the GitHub repo to the Vercel project so pushes to `main` auto-deploy (currently
+  deployed with `npx vercel --prod`).
+- Add a Vercel cron for `/api/cron/tick` (optional — statuses already advance lazily on read).
+- Rotate the Vercel token and the Gemini/Groq keys after the hackathon (they were pasted in chat).
+- Group orders (bonus) was deliberately left out of scope.
 
 ## Final verification (just run, all green)
 
