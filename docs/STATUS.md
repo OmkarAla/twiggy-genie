@@ -1,9 +1,35 @@
-# Status / deployment handoff — updated 2026-12-23 ~13:00 IST
+# Status / deployment handoff — updated 2026-12-24 ~19:20 IST
 
-Twiggy Genie: Tasks **1–17 complete**. Only **Task 18 (deploy)** remains and it needs the user's
-GitHub / Vercel / Neon logins. Plan: `docs/superpowers/plans/2026-12-22-twiggy-genie.md`; design:
-`docs/superpowers/specs/2026-12-22-twiggy-genie-design.md`; architecture: `ARCHITECTURE.md`;
-executor ledger (git-ignored): `.superpowers/sdd/2026-12-22-twiggy-genie/progress.md`.
+Twiggy Genie: Tasks **1–17 complete**. **Task 18 (deploy) is live**; only the production eval
+numbers + final README touch-up remain.
+
+## Deployed (2026-12-24)
+
+- **GitHub (public):** https://github.com/OmkarAla/twiggy-genie — branch `main` tracks
+  `feat/genie-mvp` (pushed up to `e2b8f0e` + README test-count tweak).
+- **Production URL:** https://twiggy-genie-theta-bay.vercel.app — MCP endpoint
+  `https://twiggy-genie-theta-bay.vercel.app/mcp`.
+- **Neon Postgres:** migrated + seeded (120 restaurants, 3,000 dishes; 8 injected descriptions
+  sanitised).
+- **Vercel project:** `twiggy-genie` (`prj_th4edmMqmQOO0Hs7FCsfwSyG7M0O`, team
+  `team_CHjfnnUjqfplmjA2LIxbUO1z`); production env vars set: `DATABASE_URL`, `GEMINI_API_KEY`,
+  `GROQ_API_KEY`, `GEMINI_MODEL=gemini-3.5-flash-lite`, `GROQ_MODEL=openai/gpt-oss-120b`,
+  `APP_URL=https://twiggy-genie-theta-bay.vercel.app`, `CRON_SECRET`. `LLM_MIN_INTERVAL_MS` not
+  set in prod. Deploy command: `npx vercel@latest deploy --prod --yes --token <token>`.
+- **Verified on production:** `/api/health` 200; `/login` + `/signup` 200; `npm run smoke --
+  --base-url https://twiggy-genie-theta-bay.vercel.app` → **24/24 PASS**; browser signup + chat
+  ("something nice" → one clarifying question, streaming) works; Gemini chat probe works
+  (fallback False). Fixed a React hydration mismatch (time-of-day suggestions computed from
+  `new Date()` during SSR) by computing suggestions after mount — redeployed, console errors 0.
+- **Secrets:** Vercel token, Neon URL and prod URL are in the git-ignored scratch file
+  `.superpowers/sdd/2026-12-22-twiggy-genie/deploy-env.sh` (not in the repo). Rotate the Vercel
+  token + Gemini/Groq keys after the hackathon (they were shared in chat).
+- **In progress at pause:** a full production eval run (`evals/run.ts --base-url <prod>
+  --pace-ms 3000 --out evals/report-prod.json --md evals/RESULTS-prod.md`) was moved to the
+  harness background (log: `.superpowers/sdd/2026-12-22-twiggy-genie/prod-eval-2.log`; an earlier
+  prod run reached intent 25 all pass/no_candidates before its detached process was killed).
+  When it finishes: add the production numbers to README (next to the local run-4 table), commit
+  `evals/report-prod.json`, `evals/RESULTS-prod.md`, README and this file, and push to `main`.
 
 ## Final verification (just run, all green)
 

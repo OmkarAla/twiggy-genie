@@ -239,7 +239,7 @@ and what changed.
 
 ```bash
 npm run typecheck   # tsc --noEmit
-npm test            # 20 vitest files: unit rules + DB-backed integration + MCP protocol + routes
+npm test            # 21 vitest files, 112 tests: unit rules + DB-backed integration + MCP protocol + routes
 npm run build       # production build
 npm run smoke       # MCP smoke test against a running server (needs BASE_URL or --base-url)
 ```
