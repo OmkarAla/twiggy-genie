@@ -1,15 +1,52 @@
-# Status — 2026-12-24 ~20:00 IST — ALL TASKS COMPLETE (1–18)
+# Status — 2026-12-25 18:30 IST — ALL TASKS (1–18) + ALL FOUR BONUSES DONE
 
-Twiggy Genie is built, tested, evaluated and deployed. Nothing is left to implement; optional
-polish only (see "Ideas if there is time" at the end). Plan:
+Twiggy Genie is built, tested, evaluated, deployed — and all four bonus features are live:
+voice in/out, Hinglish, time-of-day suggestions, and **group orders** (added 2026-12-25).
+Optional polish only (see "Ideas if there is time" at the end). Plan:
 `docs/superpowers/plans/2026-12-22-twiggy-genie.md`; design:
-`docs/superpowers/specs/2026-12-22-twiggy-genie-design.md`; architecture: `ARCHITECTURE.md`;
+`docs/superpowers/specs/2026-12-22-twiggy-genie-design.md`; group-orders design note:
+`docs/superpowers/specs/2026-12-24-group-orders-design.md`; architecture: `ARCHITECTURE.md`;
 executor ledger (git-ignored): `.superpowers/sdd/2026-12-22-twiggy-genie/progress.md`.
 
-## Deployed (2026-12-24)
+## Group orders (bonus) — shipped & deployed 2026-12-25
+
+- **What:** host taps "Start a group order" (or "Order with friends") in the cart panel → 6-char
+  share code + `/group/<code>` link. Friends open the link, **must sign in** (redirect back via
+  `?next=`), see a join card, join, then browse the shared restaurant menu and add dishes. Every
+  add/update/order line is validated against **the contributor's own diet + allergens**; same
+  dish from two people = two lines. Members edit only their own lines; `clear_cart` clears only
+  the caller's lines. Host closes the group or places the order through Genie (the prompt now
+  carries a trusted `GROUP` block and rule 11, so a veg host won't refuse a friend's non-veg dish);
+  placing the order marks the group `ordered` and closes it.
+- **Schema:** `groups`, `group_members`, `cart_items.added_by_user_id` (+ unique per contributor);
+  migration `drizzle/0001_needy_zaran.sql` backfills existing rows through `carts.user_id` —
+  applied locally and on Neon.
+- **API:** `POST /api/groups`, `GET /api/groups/active`, `GET /api/groups/[code]`,
+  `POST /api/groups/join`, `POST /api/groups/[code]/items`,
+  `PATCH|DELETE /api/groups/[code]/items/[dishId]`, `POST /api/groups/[code]/close`.
+- **Tests:** `tests/integration/groups.test.ts` (7) + `tests/integration/group-routes.test.ts`
+  (1) + prompt test for the GROUP block → **23 files / 121 tests pass**; build + MCP smoke 24/24
+  pass; solo eval intents 1 & 4 still pass.
+- **Browser walkthrough (local):** host created group `Q8FAYT`, picked Chaat Hub 1, added Idli
+  Sambar; friend signed up via `?next=/group/Q8FAYT`, joined, added a non-veg dish (allowed,
+  harsher check would have blocked it for the veg host); host's panel showed the group cart with
+  "by you" / "by Ravi Kumar"; host asked Genie to order the group cart → preview showed both
+  lines → "yes" → order `ord_ccb1e165…` placed (₹686, 2 lines, one non-veg), group → `ordered`.
+  Found & fixed in that pass: Genie refusing group carts because the host's profile saw a
+  friend's non-veg dish (added GROUP context + prompt rule 11).
+- **Production verification:** deploy `d6aca0d` + hydration/favicon fix `8a192e2`; API flow on
+  prod: create group → outsider preview → join → friend adds non-veg → host adds veg → host
+  blocked from non-veg (DIET_VIOLATION) → host can't edit friend's line (404) → friend qty 2 →
+  host previews ₹858 → places (PLACED) → group `ordered` → friend add gets GROUP_CLOSED →
+  non-host close 403 FORBIDDEN. Prod UI: group banner + "Start a group order" render; past-order
+  timestamps now formatted in IST (`timeZone: 'Asia/Kolkata'`) and an `app/icon.svg` favicon was
+  added — production console errors now **0** (previously one hydration mismatch on pages with
+  past orders because SSR used UTC).
+
+## Deployed (2026-12-24, updated 2026-12-25)
 
 - **GitHub (public):** https://github.com/OmkarAla/twiggy-genie — branch `main` tracks
-  `feat/genie-mvp` (pushed up to `e2b8f0e` + README test-count tweak).
+  `feat/genie-mvp` (now at `8a192e2` + docs commit).
 - **Production URL:** https://twiggy-genie-theta-bay.vercel.app — MCP endpoint
   `https://twiggy-genie-theta-bay.vercel.app/mcp`.
 - **Neon Postgres:** migrated + seeded (120 restaurants, 3,000 dishes; 8 injected descriptions
@@ -41,7 +78,8 @@ executor ledger (git-ignored): `.superpowers/sdd/2026-12-22-twiggy-genie/progres
   deployed with `npx vercel --prod`).
 - Add a Vercel cron for `/api/cron/tick` (optional — statuses already advance lazily on read).
 - Rotate the Vercel token and the Gemini/Groq keys after the hackathon (they were pasted in chat).
-- Group orders (bonus) was deliberately left out of scope.
+- Group orders shipped 2026-12-25 (see above); payment splitting and removing other members'
+  items remain out of scope by design.
 
 ## Final verification (just run, all green)
 
