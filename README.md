@@ -276,17 +276,20 @@ and what changed.
 
 ```bash
 npm run typecheck   # tsc --noEmit
-npm test            # 23 vitest files, 121 tests: unit rules + DB-backed integration + MCP protocol + routes + group orders
+npm test            # 24 vitest files, 126 tests: unit rules + DB-backed integration + MCP protocol + routes + group orders
 npm run build       # production build
 npm run smoke       # MCP smoke test against a running server (needs BASE_URL or --base-url)
 ```
 
 Unit tests cover the diet matrix, allergen checks, ETA maths, simulator boundaries, cart hash,
-sanitizer against all 120 dataset descriptions, prompt rules, model fallback, SSE parsing, eval
-checks and pricing. Integration tests run against Postgres (`DATABASE_URL`): auth, cart guardrails,
-confirmation/order lifecycle (replay, expiry, stale cart, closed restaurant, profile change,
-₹2,000 boundary, cancel windows), search/menu filters, the MCP server through the official SDK
-client, and every REST route including the SSE tracker.
+sanitizer against all 120 dataset descriptions, prompt rules (incl. the group-order rule), model
+fallback, SSE parsing, eval checks, pricing and the post-login redirect guard. Integration tests
+run against Postgres (`DATABASE_URL`): auth (incl. profile value normalisation such as
+`non-veg`/`bangalore`/`peanuts`), cart guardrails, confirmation/order lifecycle (replay, expiry,
+stale cart, closed restaurant, profile change, ₹2,000 boundary, cancel windows), search/menu
+filters, the MCP server through the official SDK client, every REST route including the SSE
+tracker, and group orders (per-contributor guardrails, own-lines-only edits, host-only close,
+order closes the group).
 
 ## Deployment (Vercel + Neon)
 

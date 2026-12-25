@@ -14,7 +14,7 @@ import {
 } from '../db/schema';
 import { HIGH_VALUE_THRESHOLD, MAX_ITEM_QTY, type Diet } from '../config';
 import { CommerceError, ERR } from './errors';
-import { blockedReason, checkDishForUser, type DishGuardInfo } from './guardrails';
+import { checkDishForUser, type DishGuardInfo } from './guardrails';
 
 export type CartItemView = {
   dish_id: string;
@@ -367,4 +367,3 @@ export async function clearCart(db: Db, userId: string): Promise<{ ok: true; car
   return { ok: true, cart: await getCartView(db, userId) };
 }
 
-export { blockedReason };

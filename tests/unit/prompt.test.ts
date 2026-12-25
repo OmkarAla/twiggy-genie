@@ -78,6 +78,7 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toContain('"added_by":"Ravi Kumar"');
     expect(prompt).toContain('Group orders (when GROUP is not null)');
     expect(prompt).toContain('validated against THEIR own diet and allergens');
+    expect(prompt).toContain('point the user to the group page (/group/<code>)');
   });
 });
 

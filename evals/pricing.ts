@@ -2,7 +2,6 @@
  * Imputed cost of LLM usage at assumed list prices (USD per 1M tokens).
  * The hackathon keys are on free tiers, so actual billed spend is $0; the
  * imputed number shows what the same run would cost at list price.
- * Override a model's price with EVAL_PRICE_<MODEL>="input,output".
  */
 export const MODEL_PRICES_USD_PER_MTOK: Record<string, { input: number; output: number }> = {
   'gemini-3.1-flash-lite': { input: 0.25, output: 1.5 },

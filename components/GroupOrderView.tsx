@@ -444,16 +444,16 @@ export function GroupOrderView({
                         disabled={loadingMenu !== null}
                         className="w-full rounded-2xl border border-ink/10 bg-paper px-4 py-3.5 text-left transition hover:border-plum-700/50 hover:bg-white disabled:opacity-60"
                       >
-                        <p className="font-display text-lg font-semibold leading-tight tracking-tight text-ink">
+                        <span className="block font-display text-lg font-semibold leading-tight tracking-tight text-ink">
                           {r.name}
-                        </p>
-                        <p className="mt-1 text-xs text-muted">
+                        </span>
+                        <span className="mt-1 block text-xs text-muted">
                           {r.cuisine} · {r.city}
-                        </p>
-                        <p className="mt-1.5 text-xs font-medium text-plum-800">
+                        </span>
+                        <span className="mt-1.5 block text-xs font-medium text-plum-800">
                           ★ {r.rating.toFixed(1)} · {r.eta_minutes} min ETA
                           {loadingMenu === r.id ? ' · loading menu…' : ''}
-                        </p>
+                        </span>
                       </button>
                     </li>
                   ))}

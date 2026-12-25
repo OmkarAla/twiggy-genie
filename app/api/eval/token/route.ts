@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { ALLERGENS, CITIES, DIETS } from '@/lib/config';
 import { getDb } from '@/lib/db/client';
 import { createEvalUser, toProfileView } from '@/lib/auth/users';
 import { handleRouteError, jsonOk, parseBody, readJson } from '@/lib/http';
@@ -7,10 +6,12 @@ import { handleRouteError, jsonOk, parseBody, readJson } from '@/lib/http';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+// Values are normalised in lib/auth/users.ts (case, spacing, common aliases like
+// "non-veg" / "bangalore" / "peanuts"), so the schema only enforces shapes.
 const schema = z.object({
-  diet: z.enum(DIETS),
-  allergens: z.array(z.enum(ALLERGENS)).optional(),
-  city: z.enum(CITIES),
+  diet: z.string().min(1),
+  allergens: z.array(z.string()).optional(),
+  city: z.string().min(1),
   budget: z.number().int().positive().optional(),
 });
 

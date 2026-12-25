@@ -55,6 +55,23 @@ describe('auth, profile and eval-token routes', () => {
     expect(badCity.status).toBe(400);
   });
 
+  it('accepts common profile spelling variants on /api/eval/token', async () => {
+    const res = await evalToken(
+      jsonReq('http://test/api/eval/token', {
+        diet: 'non-veg',
+        allergens: ['Peanuts', 'tree nuts'],
+        city: 'bangalore',
+        budget: 500,
+      }),
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.profile.diet).toBe('nonveg');
+    expect(body.profile.city).toBe('Bengaluru');
+    expect(body.profile.allergens).toEqual(['peanut', 'tree_nut']);
+    expect(body.profile.budget).toBe(500);
+  });
+
   it('signs up, authenticates with cookie and bearer, updates profile, logs in and out', async () => {
     const email = `routes-${Date.now()}@example.com`;
     const signupRes = await signup(

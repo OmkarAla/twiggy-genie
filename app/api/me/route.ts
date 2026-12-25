@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { ALLERGENS, CITIES, DIETS } from '@/lib/config';
 import { getDb } from '@/lib/db/client';
 import { toProfileView, updateProfile } from '@/lib/auth/users';
 import { getAuthUser } from '@/lib/auth/current-user';
@@ -11,12 +10,12 @@ export const dynamic = 'force-dynamic';
 
 const patchSchema = z.object({
   name: z.string().min(1).optional(),
-  city: z.enum(CITIES).optional(),
+  city: z.string().min(1).optional(),
   address_text: z.string().min(1).optional(),
   lat: z.number().optional(),
   lng: z.number().optional(),
-  diet: z.enum(DIETS).optional(),
-  allergens: z.array(z.enum(ALLERGENS)).optional(),
+  diet: z.string().min(1).optional(),
+  allergens: z.array(z.string()).optional(),
   budget: z.number().int().positive().optional(),
 });
 

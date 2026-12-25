@@ -8,7 +8,6 @@ import {
   restaurants,
   users,
   type GroupRow,
-  type UserRow,
 } from '../db/schema';
 import { HIGH_VALUE_THRESHOLD } from '../config';
 import { CommerceError, ERR } from './errors';
@@ -322,5 +321,3 @@ export async function getActiveGroup(db: Db, userId: string): Promise<GroupInfo 
   if (joined) return toGroupInfo(db, joined.group, userId);
   return null;
 }
-
-export type { UserRow };

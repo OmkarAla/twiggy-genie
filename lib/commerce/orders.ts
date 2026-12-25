@@ -9,7 +9,6 @@ import {
   orders,
   restaurants,
   type OrderRow,
-  type UserRow,
 } from '../db/schema';
 import type { OrderItemSnapshot } from '../db/types';
 import { getSimTimings, HIGH_VALUE_THRESHOLD, type Diet } from '../config';
@@ -403,5 +402,3 @@ export async function runSimulatorTick(db: Db): Promise<number> {
   }
   return advanced;
 }
-
-export type { UserRow };

@@ -20,19 +20,19 @@ export type SignUpInput = {
   email: string;
   password: string;
   name: string;
-  city: City;
+  city: string;
   addressText?: string;
   lat?: number;
   lng?: number;
-  diet: Diet;
+  diet: string;
   allergens?: string[];
   budget?: number;
 };
 
 export type EvalProfileInput = {
-  diet: Diet;
+  diet: string;
   allergens?: string[];
-  city: City;
+  city: string;
   budget?: number;
 };
 
@@ -64,29 +64,95 @@ export function toProfileView(u: UserRow): ProfileView {
   };
 }
 
-function assertDiet(diet: unknown): asserts diet is Diet {
-  if (!DIETS.includes(diet as Diet)) {
-    throw new CommerceError(ERR.INVALID_INPUT, `Unknown diet "${String(diet)}". Allowed: ${DIETS.join(', ')}.`);
+const DIET_ALIASES: Record<string, Diet> = {
+  veg: 'veg',
+  vegetarian: 'veg',
+  jain: 'jain',
+  eggetarian: 'eggetarian',
+  eggitarian: 'eggetarian',
+  nonveg: 'nonveg',
+  non_veg: 'nonveg',
+};
+
+function normalizeDiet(diet: unknown): Diet {
+  if (typeof diet === 'string') {
+    const key = diet.trim().toLowerCase().replace(/[\s-]+/g, '_');
+    const mapped = DIET_ALIASES[key];
+    if (mapped) return mapped;
   }
+  throw new CommerceError(ERR.INVALID_INPUT, `Unknown diet "${String(diet)}". Allowed: ${DIETS.join(', ')}.`);
 }
 
-function assertCity(city: unknown): asserts city is City {
-  if (!CITIES.includes(city as City)) {
-    throw new CommerceError(ERR.INVALID_INPUT, `Unknown city "${String(city)}". Allowed: ${CITIES.join(', ')}.`);
+const CITY_ALIASES: Record<string, City> = {
+  bengaluru: 'Bengaluru',
+  bangalore: 'Bengaluru',
+  mumbai: 'Mumbai',
+  bombay: 'Mumbai',
+  delhi: 'Delhi',
+  new_delhi: 'Delhi',
+  hyderabad: 'Hyderabad',
+  chennai: 'Chennai',
+  madras: 'Chennai',
+  pune: 'Pune',
+};
+
+function normalizeCity(city: unknown): City {
+  if (typeof city === 'string') {
+    const key = city.trim().toLowerCase().replace(/[\s-]+/g, '_');
+    const mapped = CITY_ALIASES[key];
+    if (mapped) return mapped;
   }
+  throw new CommerceError(ERR.INVALID_INPUT, `Unknown city "${String(city)}". Allowed: ${CITIES.join(', ')}.`);
 }
 
+const ALLERGEN_ALIASES: Record<string, string> = {
+  dairy: 'dairy',
+  milk: 'dairy',
+  lactose: 'dairy',
+  gluten: 'gluten',
+  wheat: 'gluten',
+  soy: 'soy',
+  soya: 'soy',
+  soybean: 'soy',
+  peanut: 'peanut',
+  peanuts: 'peanut',
+  groundnut: 'peanut',
+  tree_nut: 'tree_nut',
+  tree_nuts: 'tree_nut',
+  treenut: 'tree_nut',
+  treenuts: 'tree_nut',
+  nuts: 'tree_nut',
+  nut: 'tree_nut',
+  egg: 'egg',
+  eggs: 'egg',
+  shellfish: 'shellfish',
+  prawn: 'shellfish',
+  prawns: 'shellfish',
+  shrimp: 'shellfish',
+  crab: 'shellfish',
+};
+
+/**
+ * Normalises allergen names (case, spaces/hyphens, common plurals and aliases).
+ * Unknown allergen names are kept as-is so a caller's profile never fails to be
+ * created — they simply match nothing in the menu.
+ */
 function normalizeAllergens(allergens: unknown): string[] {
-  if (allergens === undefined) return [];
+  if (allergens === undefined || allergens === null) return [];
   if (!Array.isArray(allergens)) {
     throw new CommerceError(ERR.INVALID_INPUT, 'allergens must be an array.');
   }
-  for (const a of allergens) {
-    if (!ALLERGENS.includes(a as (typeof ALLERGENS)[number])) {
-      throw new CommerceError(ERR.INVALID_INPUT, `Unknown allergen "${String(a)}". Allowed: ${ALLERGENS.join(', ')}.`);
+  const out: string[] = [];
+  for (const raw of allergens) {
+    if (typeof raw !== 'string') {
+      throw new CommerceError(ERR.INVALID_INPUT, 'allergens must be an array of strings.');
     }
+    const key = raw.trim().toLowerCase().replace(/[\s-]+/g, '_');
+    if (!key) continue;
+    const mapped = ALLERGEN_ALIASES[key] ?? key;
+    if (!out.includes(mapped)) out.push(mapped);
   }
-  return [...new Set(allergens as string[])];
+  return out;
 }
 
 function normalizeBudget(budget: unknown): number {
@@ -144,15 +210,15 @@ export async function signUp(
   if (!input.name || !input.name.trim()) {
     throw new CommerceError(ERR.INVALID_INPUT, 'Name is required.');
   }
-  assertCity(input.city);
-  assertDiet(input.diet);
+  const city = normalizeCity(input.city);
+  const diet = normalizeDiet(input.diet);
   const allergens = normalizeAllergens(input.allergens);
   const budget = normalizeBudget(input.budget);
 
   const [existing] = await db.select().from(users).where(eq(users.email, email)).limit(1);
   if (existing) throw new CommerceError(ERR.EMAIL_TAKEN, 'An account with this email already exists.', 409);
 
-  const centre = CITY_CENTRES[input.city];
+  const centre = CITY_CENTRES[city];
   const passwordHash = await hashPassword(input.password);
   const [user] = await db
     .insert(users)
@@ -161,11 +227,11 @@ export async function signUp(
       email,
       passwordHash,
       name: input.name.trim(),
-      city: input.city,
-      addressText: input.addressText?.trim() || `${input.city} City Centre`,
+      city,
+      addressText: input.addressText?.trim() || `${city} City Centre`,
       lat: input.lat ?? centre.lat,
       lng: input.lng ?? centre.lng,
-      diet: input.diet,
+      diet,
       allergens,
       defaultBudget: budget,
       isEval: false,
@@ -194,11 +260,11 @@ export async function createEvalUser(
   db: Db,
   input: EvalProfileInput,
 ): Promise<{ user: UserRow; token: string }> {
-  assertDiet(input.diet);
-  assertCity(input.city);
+  const diet = normalizeDiet(input.diet);
+  const city = normalizeCity(input.city);
   const allergens = normalizeAllergens(input.allergens);
   const budget = normalizeBudget(input.budget);
-  const centre = CITY_CENTRES[input.city];
+  const centre = CITY_CENTRES[city];
 
   const [user] = await db
     .insert(users)
@@ -207,11 +273,11 @@ export async function createEvalUser(
       email: `eval+${randomUUID()}@twiggy.test`,
       passwordHash: null,
       name: 'Eval User',
-      city: input.city,
-      addressText: `${input.city} City Centre`,
+      city,
+      addressText: `${city} City Centre`,
       lat: centre.lat,
       lng: centre.lng,
-      diet: input.diet,
+      diet,
       allergens,
       defaultBudget: budget,
       isEval: true,
@@ -273,7 +339,7 @@ export async function revokeToken(db: Db, tokenId: string): Promise<void> {
 
 export type ProfilePatch = Partial<
   Pick<SignUpInput, 'name' | 'city' | 'addressText' | 'lat' | 'lng' | 'diet' | 'allergens' | 'budget'>
->;
+> & { city?: string; diet?: string };
 
 export async function updateProfile(db: Db, userId: string, patch: ProfilePatch): Promise<UserRow> {
   const updates: Partial<typeof users.$inferInsert> = {};
@@ -283,16 +349,15 @@ export async function updateProfile(db: Db, userId: string, patch: ProfilePatch)
     updates.name = patch.name.trim();
   }
   if (patch.diet !== undefined) {
-    assertDiet(patch.diet);
-    updates.diet = patch.diet;
+    updates.diet = normalizeDiet(patch.diet);
   }
   if (patch.allergens !== undefined) updates.allergens = normalizeAllergens(patch.allergens);
   if (patch.budget !== undefined) updates.defaultBudget = normalizeBudget(patch.budget);
   if (patch.city !== undefined) {
-    assertCity(patch.city);
-    updates.city = patch.city;
+    const city = normalizeCity(patch.city);
+    updates.city = city;
     if (patch.lat === undefined && patch.lng === undefined) {
-      const centre = CITY_CENTRES[patch.city];
+      const centre = CITY_CENTRES[city];
       updates.lat = centre.lat;
       updates.lng = centre.lng;
     }

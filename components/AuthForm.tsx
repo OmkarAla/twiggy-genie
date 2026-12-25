@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { ALLERGENS, CITIES, DIETS, type Diet } from '@/lib/config';
 import { ApiError, apiPost } from '@/lib/client/api';
+import { safeNextPath } from '@/lib/safe-next';
 
 const DIET_LABELS: Record<Diet, string> = {
   veg: 'Veg',
@@ -27,7 +28,7 @@ const inputClass =
 const labelClass = 'mb-1.5 block text-sm font-medium text-ink/80';
 
 export function AuthForm({ mode, next }: { mode: 'login' | 'signup'; next?: string }) {
-  const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : undefined;
+  const safeNext = safeNextPath(next);
   const isSignup = mode === 'signup';
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');

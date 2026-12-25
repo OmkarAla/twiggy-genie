@@ -48,6 +48,30 @@ describe('auth core', () => {
     expect(await getUserByBearerToken(db, 'not-a-token')).toBeNull();
   });
 
+  it('normalises diet, city and allergen variants without failing the profile', async () => {
+    const a = await createEvalUser(db, {
+      diet: 'Non-Veg',
+      allergens: ['Peanuts', 'tree nuts', 'sesame'],
+      city: 'bangalore',
+    });
+    expect(a.user.diet).toBe('nonveg');
+    expect(a.user.city).toBe('Bengaluru');
+    expect(a.user.allergens).toEqual(['peanut', 'tree_nut', 'sesame']);
+    expect(a.user.lat).toBe(CITY_CENTRES.Bengaluru.lat);
+
+    const b = await createEvalUser(db, { diet: 'vegetarian', city: 'New Delhi', allergens: ['soya', 'EGG'] });
+    expect(b.user.diet).toBe('veg');
+    expect(b.user.city).toBe('Delhi');
+    expect(b.user.allergens).toEqual(['soy', 'egg']);
+
+    await expect(
+      createEvalUser(db, { diet: 'keto', city: 'Pune' }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(
+      createEvalUser(db, { diet: 'veg', city: 'Atlantis' }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+
   it('expires and revokes ephemeral tokens', async () => {
     const { user } = await createEvalUser(db, { diet: 'veg', city: 'Delhi' });
     const eph = await mintEphemeralToken(db, user.id, 1);

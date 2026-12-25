@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { ALLERGENS, CITIES, DIETS } from '@/lib/config';
 import { getDb } from '@/lib/db/client';
 import { signUp, toProfileView } from '@/lib/auth/users';
 import { sessionCookie } from '@/lib/auth/current-user';
@@ -12,12 +11,12 @@ const schema = z.object({
   email: z.string().min(3),
   password: z.string().min(8),
   name: z.string().min(1),
-  city: z.enum(CITIES),
+  city: z.string().min(1),
   address_text: z.string().optional(),
   lat: z.number().optional(),
   lng: z.number().optional(),
-  diet: z.enum(DIETS),
-  allergens: z.array(z.enum(ALLERGENS)).optional(),
+  diet: z.string().min(1),
+  allergens: z.array(z.string()).optional(),
   budget: z.number().int().positive().optional(),
 });
 
