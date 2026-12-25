@@ -162,7 +162,21 @@ the same behaviour:
   and always shows an itemised preview and waits for an explicit yes before ordering.
 - **Voice** in/out via the browser Web Speech API, **Hinglish** replies, time-of-day suggestion
   chips, and a "Your usual from …?" quick-reorder chip.
+- **Group orders**: start one from the cart panel, share `/group/<code>`, friends **sign in**
+  (required, so every person's own diet/allergen profile is saved and enforced) and add dishes
+  to the shared cart — each add and every order line is validated against the profile of the
+  person who added it. Members edit only their own lines; the host closes the group or orders
+  the whole table through Genie, which closes the group once placed.
 - Profile editing (diet, allergens, city, address, budget) with the same guardrails re-applied.
+
+## Bonus features
+
+| Bonus | Status |
+|---|---|
+| **Voice ordering** | Mic button (`SpeechRecognition`, `en-IN`) fills the composer; speaker toggle reads Genie's replies aloud (`speechSynthesis`). Browser-native, no keys. |
+| **Hinglish** | Prompt mirrors the user's language; eval scenario "kuch spicy veg under 300 bhej do, peanut nahi" passes in local and production runs. |
+| **Time-of-day suggestions** | Suggestion chips follow the time bucket (breakfast / lunch / evening snacks / dinner / late night) plus a "Your usual from …?" chip. (Weather needs an external API key — not included.) |
+| **Group orders** | Shared link `/group/<code>`, sign-in required, per-contributor guardrails, shared cart page, host ordering through Genie. Full flow tested (7 service tests + 1 route test + browser walkthrough). |
 
 ## Evals
 
@@ -262,7 +276,7 @@ and what changed.
 
 ```bash
 npm run typecheck   # tsc --noEmit
-npm test            # 21 vitest files, 112 tests: unit rules + DB-backed integration + MCP protocol + routes
+npm test            # 23 vitest files, 121 tests: unit rules + DB-backed integration + MCP protocol + routes + group orders
 npm run build       # production build
 npm run smoke       # MCP smoke test against a running server (needs BASE_URL or --base-url)
 ```
@@ -290,10 +304,10 @@ background; statuses are also derived lazily on every read, so no cron is requir
 ## Project layout
 
 ```
-app/            Next.js App Router: pages, /mcp, REST routes, SSE stream
-components/     Genie UI (chat, tool trace, cart, tracker, profile, auth)
+app/            Next.js App Router: pages (/group/[code]), /mcp, REST routes (incl. /api/groups), SSE stream
+components/     Genie UI (chat, tool trace, cart, tracker, profile, auth, group order page)
 hooks/          voice input/output, order SSE stream
-lib/            commerce services, guardrails, MCP tools/server, agent, auth, db, sanitize
+lib/            commerce services (cart, confirmations, orders, groups), guardrails, MCP tools/server, agent, auth, db, sanitize
 evals/          checks, feasibility, pricing, runner, scenarios, results
 scripts/        migrate, seed, get-token, mcp-smoke
 data/           dataset (restaurants.json, dishes.json, intents.json)

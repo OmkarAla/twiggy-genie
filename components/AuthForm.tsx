@@ -26,7 +26,8 @@ const inputClass =
   'w-full rounded-xl border border-ink/15 bg-white px-3.5 py-2.5 text-[15px] text-ink placeholder:text-muted/60 transition focus:border-plum-700 focus:outline-none focus:ring-2 focus:ring-plum-700/20';
 const labelClass = 'mb-1.5 block text-sm font-medium text-ink/80';
 
-export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
+export function AuthForm({ mode, next }: { mode: 'login' | 'signup'; next?: string }) {
+  const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : undefined;
   const isSignup = mode === 'signup';
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -62,7 +63,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
       } else {
         await apiPost('/api/auth/login', { email, password });
       }
-      window.location.assign('/');
+      window.location.assign(safeNext ?? '/');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
       setBusy(false);
@@ -250,7 +251,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
       <p className="mt-6 text-sm text-muted">
         {isSignup ? 'Already have a profile? ' : 'New to Twiggy Genie? '}
         <Link
-          href={isSignup ? '/login' : '/signup'}
+          href={`${isSignup ? '/login' : '/signup'}${safeNext ? `?next=${encodeURIComponent(safeNext)}` : ''}`}
           className="font-semibold text-plum-800 underline decoration-marigold decoration-2 underline-offset-4 hover:text-plum-900"
         >
           {isSignup ? 'Sign in' : 'Create your profile'}

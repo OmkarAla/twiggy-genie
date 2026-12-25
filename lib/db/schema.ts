@@ -7,6 +7,7 @@ import {
   timestamp,
   jsonb,
   unique,
+  primaryKey,
 } from 'drizzle-orm/pg-core';
 import type { OrderItemSnapshot, StatusEvent } from './types';
 
@@ -100,11 +101,41 @@ export const cartItems = pgTable(
     dishId: text('dish_id')
       .notNull()
       .references(() => dishes.id),
+    addedByUserId: text('added_by_user_id')
+      .notNull()
+      .references(() => users.id),
     quantity: integer('quantity').notNull(),
     unitPrice: integer('unit_price').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique('cart_items_cart_dish_unique').on(t.cartId, t.dishId)],
+  (t) => [unique('cart_items_cart_dish_contributor_unique').on(t.cartId, t.dishId, t.addedByUserId)],
+);
+
+export const groups = pgTable('groups', {
+  code: text('code').primaryKey(),
+  hostUserId: text('host_user_id')
+    .notNull()
+    .references(() => users.id),
+  cartId: text('cart_id')
+    .notNull()
+    .references(() => carts.id),
+  status: text('status').notNull().default('open'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  closedAt: timestamp('closed_at', { withTimezone: true }),
+});
+
+export const groupMembers = pgTable(
+  'group_members',
+  {
+    groupCode: text('group_code')
+      .notNull()
+      .references(() => groups.code, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.groupCode, t.userId] })],
 );
 
 export const confirmations = pgTable('confirmations', {
@@ -152,3 +183,5 @@ export type CartRow = typeof carts.$inferSelect;
 export type CartItemRow = typeof cartItems.$inferSelect;
 export type ConfirmationRow = typeof confirmations.$inferSelect;
 export type OrderRow = typeof orders.$inferSelect;
+export type GroupRow = typeof groups.$inferSelect;
+export type GroupMemberRow = typeof groupMembers.$inferSelect;

@@ -8,6 +8,7 @@ import {
   usualFromOrders,
   type CartView,
   type GenieSseEvent,
+  type GroupInfo,
   type OrderView,
   type ProfileView,
   type UiMessage,
@@ -26,6 +27,7 @@ type Props = {
   initialProfile: ProfileView;
   initialCart: CartView;
   initialOrders: OrderView[];
+  initialGroup?: GroupInfo | null;
 };
 
 type MobileTab = 'chat' | 'cart' | 'orders';
@@ -50,10 +52,11 @@ function isTerminal(status: OrderView['status']): boolean {
   return status === 'DELIVERED' || status === 'CANCELLED';
 }
 
-export function GenieApp({ initialProfile, initialCart, initialOrders }: Props) {
+export function GenieApp({ initialProfile, initialCart, initialOrders, initialGroup = null }: Props) {
   const [profile, setProfile] = useState<ProfileView>(initialProfile);
   const [cart, setCart] = useState<CartView>(initialCart);
   const [orders, setOrders] = useState<OrderView[]>(initialOrders);
+  const [group, setGroup] = useState<GroupInfo | null>(initialGroup);
   const [messages, setMessages] = useState<UiMessage[]>([]);
   const [streaming, setStreaming] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -82,14 +85,37 @@ export function GenieApp({ initialProfile, initialCart, initialOrders }: Props) 
 
   const refreshCartAndOrders = useCallback(async () => {
     try {
-      const [cartRes, ordersRes] = await Promise.all([
+      const [cartRes, ordersRes, groupRes] = await Promise.all([
         apiGet<{ ok: true; cart: CartView }>('/api/cart'),
         apiGet<{ ok: true; orders: OrderView[] }>('/api/orders'),
+        apiGet<{ ok: true; group: GroupInfo | null }>('/api/groups/active'),
       ]);
       setCart(cartRes.cart);
       setOrders(ordersRes.orders);
+      setGroup(groupRes.group);
     } catch {
       /* keep previous state */
+    }
+  }, []);
+
+  const startGroup = useCallback(async () => {
+    try {
+      const res = await apiPost<GroupInfo>('/api/groups');
+      setGroup(res);
+      setNotice(`Group order started — share code ${res.code} or copy the invite link.`);
+    } catch (e) {
+      setNotice(e instanceof ApiError ? e.message : 'Could not start a group order.');
+    }
+  }, []);
+
+  const closeGroup = useCallback(async (code: string) => {
+    try {
+      const res = await apiPost<GroupInfo>(`/api/groups/${code}/close`);
+      if (res.status === 'open') setGroup(res);
+      else setGroup(null);
+      setNotice('Group order closed.');
+    } catch (e) {
+      setNotice(e instanceof ApiError ? e.message : 'Could not close the group order.');
     }
   }, []);
 
@@ -429,7 +455,13 @@ export function GenieApp({ initialProfile, initialCart, initialOrders }: Props) 
         } min-h-0 flex-1 flex-col gap-4 overflow-y-auto border-ink/8 bg-mist/40 p-4 lg:h-dvh lg:border-l`}
       >
         <div className={`${mobileTab === 'orders' ? 'hidden' : 'block'} lg:block`}>
-          <CartPanel cart={cart} onChanged={refreshCartAndOrders} />
+          <CartPanel
+            cart={cart}
+            group={group}
+            onChanged={refreshCartAndOrders}
+            onStartGroup={startGroup}
+            onCloseGroup={closeGroup}
+          />
         </div>
         <div className={`${mobileTab === 'cart' ? 'hidden' : 'block'} lg:block`}>
           <OrderTracker orders={orders} onOrderUpdate={handleOrderUpdate} onCancel={cancelOrder} />

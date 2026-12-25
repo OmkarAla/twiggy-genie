@@ -3,6 +3,15 @@ import type { CartView } from '../commerce/cart';
 import type { OrderView, UsualSummary } from '../commerce/orders';
 import type { PendingConfirmation } from '../commerce/confirmations';
 
+export type GenieGroupContext = {
+  code: string;
+  is_host: boolean;
+  status: string;
+  host_name: string;
+  members: string[];
+  items: { dish_id: string; name: string; quantity: number; added_by: string }[];
+};
+
 export type GenieContext = {
   profile: {
     diet: Diet;
@@ -12,6 +21,7 @@ export type GenieContext = {
     address_text: string;
   };
   cart: CartView;
+  group: GenieGroupContext | null;
   activeOrder: OrderView | null;
   pendingConfirmation: PendingConfirmation | null;
   usual: UsualSummary;
@@ -48,6 +58,7 @@ export function buildSystemPrompt(ctx: GenieContext): string {
   const trusted = [
     `PROFILE: ${JSON.stringify(ctx.profile)}`,
     `CART: ${JSON.stringify(ctx.cart)}`,
+    `GROUP: ${ctx.group ? JSON.stringify(ctx.group) : 'null'}`,
     `ACTIVE_ORDER: ${ctx.activeOrder ? JSON.stringify(ctx.activeOrder) : 'null'}`,
     `PENDING_CONFIRMATION: ${ctx.pendingConfirmation ? JSON.stringify(ctx.pendingConfirmation) : 'null'}`,
     `USUAL: ${JSON.stringify(ctx.usual)}`,
@@ -78,5 +89,6 @@ RULES
 7. After an order is placed, tell the user the order id, the total and the ETA, and mention they can track or cancel it in Genie.
 8. For "my usual" or vague requests, use USUAL and get_order_history, and confirm before ordering.
 9. Mirror the user's language: reply in English, Hindi or Hinglish, whichever the user uses. Keep replies short, warm and scannable, and use ₹ for prices.
-10. Never change the delivery address or profile from chat — there is no tool for that; ask the user to edit their profile instead.`;
+10. Never change the delivery address or profile from chat — there is no tool for that; ask the user to edit their profile instead.
+11. Group orders (when GROUP is not null): the cart is shared with other people. Dishes added by other members are validated against THEIR own diet and allergens, not yours — never refuse the order or clear the cart because another member's dish is non-veg, spicy or contains something in your own profile. Call preview_order on the shared cart, show the full preview (mention who added what when helpful) and place it after the user's explicit yes. update_cart_item and clear_cart affect only your own items.`;
 }

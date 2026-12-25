@@ -8,12 +8,21 @@ import { SESSION_COOKIE } from '@/lib/config';
 
 export const dynamic = 'force-dynamic';
 
-export default async function SignupPage() {
+function safeNext(next: string | undefined): string | undefined {
+  return next && next.startsWith('/') && !next.startsWith('//') ? next : undefined;
+}
+
+export default async function SignupPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string }>;
+}) {
+  const next = safeNext((await searchParams).next);
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  if (token && (await getUserBySessionToken(getDb(), token))) redirect('/');
+  if (token && (await getUserBySessionToken(getDb(), token))) redirect(next ?? '/');
   return (
     <AuthShell>
-      <AuthForm mode="signup" />
+      <AuthForm mode="signup" next={next} />
     </AuthShell>
   );
 }

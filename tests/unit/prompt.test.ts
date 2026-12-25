@@ -11,6 +11,7 @@ function ctx(overrides: Partial<GenieContext> = {}): GenieContext {
       address_text: 'Bengaluru City Centre',
     },
     cart: { empty: true, restaurant: null, items: [], item_count: 0, total: 0, exceeds_2000: false },
+    group: null,
     activeOrder: null,
     pendingConfirmation: null,
     usual: { restaurant: null, dish: null },
@@ -57,6 +58,26 @@ describe('buildSystemPrompt', () => {
   it('states that there is no pending confirmation otherwise', () => {
     const prompt = buildSystemPrompt(ctx());
     expect(prompt).toContain('PENDING_CONFIRMATION: null');
+    expect(prompt).toContain('GROUP: null');
+  });
+
+  it('embeds the shared group cart context and the group rule', () => {
+    const prompt = buildSystemPrompt(
+      ctx({
+        group: {
+          code: 'K7M2QX',
+          is_host: true,
+          status: 'open',
+          host_name: 'Asha Rao',
+          members: ['Asha Rao', 'Ravi Kumar'],
+          items: [{ dish_id: 'D0002', name: 'Chettinad Chicken', quantity: 1, added_by: 'Ravi Kumar' }],
+        },
+      }),
+    );
+    expect(prompt).toContain('"code":"K7M2QX"');
+    expect(prompt).toContain('"added_by":"Ravi Kumar"');
+    expect(prompt).toContain('Group orders (when GROUP is not null)');
+    expect(prompt).toContain('validated against THEIR own diet and allergens');
   });
 });
 

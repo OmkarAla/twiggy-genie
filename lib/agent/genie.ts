@@ -13,6 +13,7 @@ import { getAppUrl } from '../config';
 import { getCartView, type CartView } from '../commerce/cart';
 import { getOrderHistory, listOrders, type OrderView, type UsualSummary } from '../commerce/orders';
 import { getPendingConfirmation } from '../commerce/confirmations';
+import { getActiveGroup } from '../commerce/groups';
 import { toProfileView, mintEphemeralToken, revokeToken } from '../auth/users';
 import { buildSystemPrompt, type GenieContext } from './prompt';
 import {
@@ -76,6 +77,22 @@ export async function loadGenieContext(db: Db, user: UserRow): Promise<GenieCont
   const pendingConfirmation = await getPendingConfirmation(db, user.id);
   const history = await getOrderHistory(db, user.id, 5);
   const usual: UsualSummary = history.usual;
+  const activeGroup = await getActiveGroup(db, user.id);
+  const group = activeGroup
+    ? {
+        code: activeGroup.code,
+        is_host: activeGroup.is_host,
+        status: activeGroup.status,
+        host_name: activeGroup.host.name,
+        members: activeGroup.members.map((m) => m.name),
+        items: activeGroup.items.map((i) => ({
+          dish_id: i.dish_id,
+          name: i.name,
+          quantity: i.quantity,
+          added_by: i.mine ? 'you' : i.added_by.name,
+        })),
+      }
+    : null;
 
   return {
     profile: {
@@ -86,6 +103,7 @@ export async function loadGenieContext(db: Db, user: UserRow): Promise<GenieCont
       address_text: profile.address_text,
     },
     cart,
+    group,
     activeOrder,
     pendingConfirmation,
     usual,

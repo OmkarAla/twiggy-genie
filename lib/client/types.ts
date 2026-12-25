@@ -1,9 +1,10 @@
 import type { CartView } from '../commerce/cart';
 import type { OrderView, UsualSummary } from '../commerce/orders';
+import type { GroupInfo } from '../commerce/groups';
 import type { ProfileView } from '../auth/users';
 import type { GenieSseEvent, GenieUsage } from '../agent/genie';
 
-export type { CartView, OrderView, UsualSummary, ProfileView, GenieSseEvent, GenieUsage };
+export type { CartView, OrderView, UsualSummary, GroupInfo, ProfileView, GenieSseEvent, GenieUsage };
 
 export type UiToolCall = {
   name: string;

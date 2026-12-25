@@ -38,17 +38,23 @@ guardrails are identical no matter who is calling.
 |---|---|---|
 | Commerce services | `lib/commerce/*` | Single source of truth for search, menu, cart, confirmations, orders, simulator, guardrails. Throws typed `CommerceError`s. |
 | MCP server | `lib/mcp/tools.ts`, `lib/mcp/server.ts`, `app/mcp/route.ts` | 11 tools (8 required + `update_cart_item`, `clear_cart`, `get_order_history`), Zod input/output schemas, per-request bearer auth. |
-| REST API | `app/api/**` | Same services over HTTP for the web app, plus `/api/eval/token`, `/api/chat`, `/api/orders/[id]/stream`, `/api/cron/tick`. |
-| Genie agent | `lib/agent/*` | System prompt with trusted context, MCP client to our own `/mcp`, tool loop (`stopWhen: isStepCount(12)`), streaming + JSON modes, Gemini→Groq fallback, LLM timeouts. |
-| Genie UI | `components/*`, `hooks/*`, `app/page.tsx` | Streaming chat, collapsible tool-call trace, live cart panel, SSE order tracker, profile dialog, voice in/out, suggestion chips. |
+| REST API | `app/api/**` | Same services over HTTP for the web app, plus `/api/eval/token`, `/api/chat`, `/api/orders/[id]/stream`, `/api/cron/tick`, `/api/groups/*` (create, active, join, items, close). |
+| Genie agent | `lib/agent/*` | System prompt with trusted context (profile, cart, group order, pending confirmation), MCP client to our own `/mcp`, tool loop (`stopWhen: isStepCount(12)`), streaming + JSON modes, Gemini→Groq fallback, LLM timeouts. |
+| Genie UI | `components/*`, `hooks/*`, `app/page.tsx`, `app/group/[code]/page.tsx` | Streaming chat, collapsible tool-call trace, live cart panel (group banner + contributors), SSE order tracker, profile dialog, voice in/out, suggestion chips, shared group-order page. |
+| Group orders | `lib/commerce/groups.ts`, `app/api/groups/**`, `components/GroupOrderView.tsx`, `GroupJoinCard.tsx` | Shared cart on the host's cart, join by link (sign-in required), per-contributor guardrails, host ordering through Genie. |
 | Evals | `evals/*` | Runs 40 dataset intents + 9 adversarial scenarios, deterministic checks, JSON + Markdown reports. |
 
 ## Data model
 
-Nine tables (`lib/db/schema.ts`): `users`, `api_tokens`, `sessions`, `restaurants`, `dishes`,
-`carts`, `cart_items`, `confirmations`, `orders`. Every cart, cart item (via cart), confirmation
-and order belongs to exactly one user; every query is scoped by `user_id`. Cross-user access
-returns `*_NOT_FOUND` (never leaks existence).
+Eleven tables (`lib/db/schema.ts`): `users`, `api_tokens`, `sessions`, `restaurants`, `dishes`,
+`carts`, `cart_items`, `confirmations`, `orders`, `groups`, `group_members`. Every cart, cart
+item (via cart), confirmation and order belongs to exactly one user; every query is scoped by
+`user_id`. Cross-user access returns `*_NOT_FOUND` (never leaks existence).
+
+`cart_items.added_by_user_id` records **who added each line** (unique per cart + dish +
+contributor). In a group order the cart belongs to the host, `groups` links a share code to that
+cart, `group_members` lists everyone who joined, and each line's diet/allergen guardrail is
+evaluated against its contributor's profile — not the host's.
 
 Seeded from the dataset with upserts: 120 restaurants (ids `R001`–`R120`), 3,000 dishes
 (`D0001`–`D3000`). Restaurant descriptions are stored raw for provenance and sanitised
@@ -121,6 +127,34 @@ This avoids long-lived timers on serverless.
 after 240 s. `useOrderStream` subscribes with `EventSource`, falls back to 5 s polling on error, and
 `GenieApp` appends system messages to the chat on each status change.
 
+### 6. Group orders (bonus)
+
+1. A signed-in host taps **Start a group order** (cart panel) → `POST /api/groups` ensures an
+   active cart for the host and creates a `groups` row with a 6-char share code (ambiguous
+   characters excluded) + the host in `group_members`. Idempotent while an open group exists.
+2. Friends open `/group/<code>` → not signed in → `307` to `/login?next=/group/<code>` (same for
+   signup; `next` is validated to be a relative path). After auth they see the **join card**
+   (`GET /api/groups/[code]` returns a preview for non-members: host name, restaurant, member
+   count, status) and tap **Join** → `POST /api/groups/join`.
+3. Members add dishes from the shared menu (`GET /api/restaurants/[id]/menu` with their own
+   token, so `can_add` / `blocked_reason` reflect their profile) → `POST /api/groups/[code]/items`
+   calls `addLineToActiveCart(hostCartOwner, actor=member, …)`: diet + allergen guardrails run
+   against the actor, the closed-restaurant and one-restaurant rules against the shared cart. Same
+   dish from two members = two `cart_items` rows (unique per contributor). Members edit/remove
+   only their own lines (`PATCH`/`DELETE /api/groups/[code]/items/[dishId]`); `clear_cart` in any
+   cart deletes only the caller's lines.
+4. Only the host places the order (Genie chat / cart as usual). `preview_order` and `place_order`
+   re-validate **every line against its contributor's current profile** and hash all lines; the
+   order transaction marks the group `ordered` and closes it. The host can also close it manually
+   (`POST /api/groups/[code]/close`, host only → `FORBIDDEN` for members). Closed/ordered groups
+   reject joins and adds with `GROUP_CLOSED`.
+5. Genie sees the group in its trusted context (`GROUP: {code, is_host, host_name, members,
+   items[{dish_id, name, quantity, added_by}]}`) and a prompt rule explains that other members'
+   dishes are validated against *their* profiles — so a veg host can still order a table that
+   includes a friend's non-veg dish (verified in the browser walkthrough). The host's cart panel
+   shows the group banner, per-item "by …" names, copy-link and close; members see a banner
+   linking to the group page.
+
 ## Guardrails in code
 
 All checks live in the commerce layer (`lib/commerce/guardrails.ts`, `cart.ts`, `confirmations.ts`,
@@ -137,6 +171,8 @@ All checks live in the commerce layer (`lib/commerce/guardrails.ts`, `cart.ts`, 
 | Total above ₹2,000 needs a second explicit flag | preview + place | `HIGH_VALUE_CONFIRMATION_REQUIRED` (409) |
 | Prompt injection | sanitiser at seed + sanitised output only; no profile/address mutation tool exists on MCP | — |
 | User isolation | every query scoped by `user_id` | `*_NOT_FOUND` (404) |
+| Group membership | group item/update/close checks membership; only the host closes | `NOT_A_MEMBER` (403), `FORBIDDEN` (403), `GROUP_CLOSED` (409) |
+| Group contributors | each cart line validated against the profile of the member who added it (add, update, preview, place) | `ALLERGEN_CONFLICT`, `DIET_VIOLATION` |
 
 **Why the confirmation id lives in code.** The LLM is allowed to be wrong, forgetful or talked into
 things by text in a restaurant description. A confirmation id is the only thing `place_order`
@@ -226,4 +262,5 @@ tool calls, average/p95 latency, tokens, imputed cost at assumed list prices, ac
   model updates or rate limits can shift results.
 - Geocoding is city-centre based for eval users; web users can edit address text (lat/lng defaults
   to the city centre).
-- Group orders, payments and real courier integration are out of scope.
+- Paying/splitting the bill, removing other people's items, and group ordering over MCP are out of
+  scope (group orders run through the shared web link; the host orders in Genie).

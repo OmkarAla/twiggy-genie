@@ -5,13 +5,14 @@ import {
   cartItems,
   carts,
   confirmations,
+  groups,
   orders,
   restaurants,
   type OrderRow,
   type UserRow,
 } from '../db/schema';
 import type { OrderItemSnapshot } from '../db/types';
-import { getSimTimings, HIGH_VALUE_THRESHOLD } from '../config';
+import { getSimTimings, HIGH_VALUE_THRESHOLD, type Diet } from '../config';
 import { CommerceError, ERR } from './errors';
 import { computeCartHash } from './cart-hash';
 import {
@@ -19,7 +20,6 @@ import {
   getActiveCart,
   getCartLines,
   getUserOrThrow,
-  userGuardProfile,
 } from './cart';
 import { checkDishForUser } from './guardrails';
 import { statusesDue, type OrderStatus, type StatusEvent } from './simulator';
@@ -205,8 +205,11 @@ export async function placeOrder(
     );
   }
 
-  for (const { dish } of lines) {
-    const check = checkDishForUser(dishGuardInfo(dish), userGuardProfile(user));
+  for (const { dish, contributor } of lines) {
+    const check = checkDishForUser(dishGuardInfo(dish), {
+      diet: contributor.diet as Diet,
+      allergens: contributor.allergens,
+    });
     if (!check.ok) {
       throw new CommerceError(
         check.code,
@@ -276,6 +279,11 @@ export async function placeOrder(
       .update(carts)
       .set({ status: 'converted', restaurantId: null, updatedAt: now })
       .where(eq(carts.id, cart.id));
+    // If this cart was a group order, placing it closes the group to further adds.
+    await tx
+      .update(groups)
+      .set({ status: 'ordered', closedAt: now })
+      .where(and(eq(groups.cartId, cart.id), eq(groups.status, 'open')));
     return inserted;
   });
 

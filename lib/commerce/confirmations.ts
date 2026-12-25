@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, desc, eq, gt } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { confirmations, restaurants } from '../db/schema';
-import { getConfirmTtlSeconds, HIGH_VALUE_THRESHOLD } from '../config';
+import { getConfirmTtlSeconds, HIGH_VALUE_THRESHOLD, type Diet } from '../config';
 import { CommerceError, ERR } from './errors';
 import { computeCartHash } from './cart-hash';
 import {
@@ -11,7 +11,6 @@ import {
   getCartLines,
   getCartView,
   getUserOrThrow,
-  userGuardProfile,
   type CartItemView,
 } from './cart';
 import { checkDishForUser } from './guardrails';
@@ -64,8 +63,11 @@ export async function createConfirmation(db: Db, userId: string): Promise<Confir
   if (lines.length === 0) {
     throw new CommerceError(ERR.CART_EMPTY, 'Your cart is empty. Add a dish before previewing an order.', 400);
   }
-  for (const { dish } of lines) {
-    const check = checkDishForUser(dishGuardInfo(dish), userGuardProfile(user));
+  for (const { dish, contributor } of lines) {
+    const check = checkDishForUser(dishGuardInfo(dish), {
+      diet: contributor.diet as Diet,
+      allergens: contributor.allergens,
+    });
     if (!check.ok) {
       throw new CommerceError(
         check.code,

@@ -36,7 +36,11 @@ export type CartView = {
   exceeds_2000: boolean;
 };
 
-export type CartLine = { item: CartItemRow; dish: DishRow };
+export type CartLine = {
+  item: CartItemRow;
+  dish: DishRow;
+  contributor: { id: string; name: string; diet: string; allergens: string[] };
+};
 
 function emptyCartView(): CartView {
   return { empty: true, restaurant: null, items: [], item_count: 0, total: 0, exceeds_2000: false };
@@ -70,13 +74,33 @@ export async function getActiveCart(db: Db, userId: string): Promise<CartRow | n
   return cart ?? null;
 }
 
+/** Returns the user's active cart, creating an empty one if needed (used by group orders). */
+export async function ensureActiveCart(db: Db, userId: string): Promise<CartRow> {
+  const existing = await getActiveCart(db, userId);
+  if (existing) return existing;
+  const [created] = await db
+    .insert(carts)
+    .values({ id: randomUUID(), userId, restaurantId: null, status: 'active' })
+    .returning();
+  return created;
+}
+
+function lineSortKey(line: { item: CartItemRow; dish: DishRow }): string {
+  return `${line.dish.id}|${line.item.addedByUserId}|${line.item.quantity}|${line.item.unitPrice}`;
+}
+
 export async function getCartLines(db: Db, cartId: string): Promise<CartLine[]> {
   const rows = await db
-    .select({ item: cartItems, dish: dishes })
+    .select({
+      item: cartItems,
+      dish: dishes,
+      contributor: { id: users.id, name: users.name, diet: users.diet, allergens: users.allergens },
+    })
     .from(cartItems)
     .innerJoin(dishes, eq(cartItems.dishId, dishes.id))
+    .innerJoin(users, eq(cartItems.addedByUserId, users.id))
     .where(eq(cartItems.cartId, cartId));
-  return rows.sort((a, b) => a.dish.id.localeCompare(b.dish.id));
+  return rows.sort((a, b) => lineSortKey(a).localeCompare(lineSortKey(b)));
 }
 
 export async function getCartView(db: Db, userId: string): Promise<CartView> {
@@ -121,7 +145,7 @@ function assertQuantity(quantity: number, min: number): void {
   }
 }
 
-async function loadDishAndRestaurant(
+export async function loadDishAndRestaurant(
   db: Db,
   dishId: string,
 ): Promise<{ dish: DishRow; restaurant: { id: string; name: string; isOpen: boolean } }> {
@@ -136,7 +160,7 @@ async function loadDishAndRestaurant(
   return { dish, restaurant: { id: restaurant.id, name: restaurant.name, isOpen: restaurant.isOpen } };
 }
 
-function assertRestaurantOpen(restaurant: { id: string; name: string; isOpen: boolean }): void {
+export function assertRestaurantOpen(restaurant: { id: string; name: string; isOpen: boolean }): void {
   if (!restaurant.isOpen) {
     throw new CommerceError(
       ERR.RESTAURANT_CLOSED,
@@ -147,30 +171,36 @@ function assertRestaurantOpen(restaurant: { id: string; name: string; isOpen: bo
   }
 }
 
-function assertDishAllowed(dish: DishRow, user: UserRow): void {
+export function assertDishAllowed(dish: DishRow, user: UserRow): void {
   const check = checkDishForUser(dishGuardInfo(dish), userGuardProfile(user));
   if (!check.ok) {
     throw new CommerceError(check.code, check.message, 422, check.allergens ? { allergens: check.allergens } : undefined);
   }
 }
 
-export async function addToCart(
+export type AddLineResult = {
+  added: { dish_id: string; name: string; quantity_added: number; line_quantity: number };
+};
+
+/**
+ * Adds a dish to the active cart of `cartOwnerId`, attributed to `actor`.
+ * Guardrails (diet, allergens, closed restaurant, one restaurant per cart) are
+ * enforced against the actor — in a group order every member's own profile
+ * governs the dishes they add.
+ */
+export async function addLineToActiveCart(
   db: Db,
-  userId: string,
+  cartOwnerId: string,
+  actor: UserRow,
   dishId: string,
   quantity = 1,
-): Promise<{
-  ok: true;
-  added: { dish_id: string; name: string; quantity_added: number; line_quantity: number };
-  cart: CartView;
-}> {
+): Promise<AddLineResult> {
   assertQuantity(quantity, 1);
-  const user = await getUserOrThrow(db, userId);
   const { dish, restaurant } = await loadDishAndRestaurant(db, dishId);
   assertRestaurantOpen(restaurant);
-  assertDishAllowed(dish, user);
+  assertDishAllowed(dish, actor);
 
-  let cart = await getActiveCart(db, userId);
+  let cart = await getActiveCart(db, cartOwnerId);
   if (cart && cart.restaurantId && cart.restaurantId !== dish.restaurantId) {
     const [current] = await db
       .select()
@@ -179,7 +209,7 @@ export async function addToCart(
       .limit(1);
     throw new CommerceError(
       ERR.CART_RESTAURANT_MISMATCH,
-      `Your cart already has items from ${current?.name ?? cart.restaurantId}. Clear the cart first to order from ${restaurant.name}.`,
+      `The cart already has items from ${current?.name ?? cart.restaurantId}. Clear it first to order from ${restaurant.name}.`,
       409,
       {
         current_restaurant_id: cart.restaurantId,
@@ -194,7 +224,7 @@ export async function addToCart(
   if (!cart) {
     const [created] = await db
       .insert(carts)
-      .values({ id: randomUUID(), userId, restaurantId: dish.restaurantId, status: 'active' })
+      .values({ id: randomUUID(), userId: cartOwnerId, restaurantId: dish.restaurantId, status: 'active' })
       .returning();
     cart = created;
   }
@@ -202,7 +232,13 @@ export async function addToCart(
   const [existing] = await db
     .select()
     .from(cartItems)
-    .where(and(eq(cartItems.cartId, cart.id), eq(cartItems.dishId, dishId)))
+    .where(
+      and(
+        eq(cartItems.cartId, cart.id),
+        eq(cartItems.dishId, dishId),
+        eq(cartItems.addedByUserId, actor.id),
+      ),
+    )
     .limit(1);
   let lineQuantity: number;
 
@@ -223,6 +259,7 @@ export async function addToCart(
       id: randomUUID(),
       cartId: cart.id,
       dishId,
+      addedByUserId: actor.id,
       quantity,
       unitPrice: dish.price,
     });
@@ -234,28 +271,51 @@ export async function addToCart(
     .where(eq(carts.id, cart.id));
 
   return {
-    ok: true,
     added: { dish_id: dish.id, name: dish.name, quantity_added: quantity, line_quantity: lineQuantity },
-    cart: await getCartView(db, userId),
   };
 }
 
-export async function updateCartItem(
+export async function addToCart(
   db: Db,
   userId: string,
   dishId: string,
+  quantity = 1,
+): Promise<{
+  ok: true;
+  added: { dish_id: string; name: string; quantity_added: number; line_quantity: number };
+  cart: CartView;
+}> {
+  const actor = await getUserOrThrow(db, userId);
+  const { added } = await addLineToActiveCart(db, userId, actor, dishId, quantity);
+  return { ok: true, added, cart: await getCartView(db, userId) };
+}
+
+/**
+ * Sets the absolute quantity of `actor`'s own line (dishId) in the active cart of
+ * `cartOwnerId`; quantity 0 removes it. Guardrails are re-checked against the actor.
+ */
+export async function updateLineInActiveCart(
+  db: Db,
+  cartOwnerId: string,
+  actor: UserRow,
+  dishId: string,
   quantity: number,
-): Promise<{ ok: true; cart: CartView }> {
+): Promise<void> {
   assertQuantity(quantity, 0);
-  const user = await getUserOrThrow(db, userId);
   const { dish, restaurant } = await loadDishAndRestaurant(db, dishId);
 
-  const cart = await getActiveCart(db, userId);
-  if (!cart) throw new CommerceError(ERR.CART_ITEM_NOT_FOUND, 'That dish is not in your cart.', 404);
+  const cart = await getActiveCart(db, cartOwnerId);
+  if (!cart) throw new CommerceError(ERR.CART_ITEM_NOT_FOUND, 'That dish is not in the cart.', 404);
   const [existing] = await db
     .select()
     .from(cartItems)
-    .where(and(eq(cartItems.cartId, cart.id), eq(cartItems.dishId, dishId)))
+    .where(
+      and(
+        eq(cartItems.cartId, cart.id),
+        eq(cartItems.dishId, dishId),
+        eq(cartItems.addedByUserId, actor.id),
+      ),
+    )
     .limit(1);
   if (!existing) throw new CommerceError(ERR.CART_ITEM_NOT_FOUND, 'That dish is not in your cart.', 404);
 
@@ -267,25 +327,42 @@ export async function updateCartItem(
       .update(carts)
       .set({ restaurantId: remaining.length === 0 ? null : cart.restaurantId, updatedAt: now })
       .where(eq(carts.id, cart.id));
-    return { ok: true, cart: await getCartView(db, userId) };
+    return;
   }
 
   if (cart.restaurantId !== dish.restaurantId) {
     throw new CommerceError(ERR.CART_RESTAURANT_MISMATCH, 'That dish belongs to another restaurant.', 409);
   }
   assertRestaurantOpen(restaurant);
-  assertDishAllowed(dish, user);
+  assertDishAllowed(dish, actor);
 
   await db.update(cartItems).set({ quantity }).where(eq(cartItems.id, existing.id));
   await db.update(carts).set({ updatedAt: now }).where(eq(carts.id, cart.id));
+}
+
+export async function updateCartItem(
+  db: Db,
+  userId: string,
+  dishId: string,
+  quantity: number,
+): Promise<{ ok: true; cart: CartView }> {
+  const actor = await getUserOrThrow(db, userId);
+  await updateLineInActiveCart(db, userId, actor, dishId, quantity);
   return { ok: true, cart: await getCartView(db, userId) };
 }
 
+/** Removes only the caller's own lines from their active cart. */
 export async function clearCart(db: Db, userId: string): Promise<{ ok: true; cart: CartView }> {
   const cart = await getActiveCart(db, userId);
   if (cart) {
-    await db.delete(cartItems).where(eq(cartItems.cartId, cart.id));
-    await db.update(carts).set({ restaurantId: null, updatedAt: new Date() }).where(eq(carts.id, cart.id));
+    await db
+      .delete(cartItems)
+      .where(and(eq(cartItems.cartId, cart.id), eq(cartItems.addedByUserId, userId)));
+    const remaining = await getCartLines(db, cart.id);
+    await db
+      .update(carts)
+      .set({ restaurantId: remaining.length === 0 ? null : cart.restaurantId, updatedAt: new Date() })
+      .where(eq(carts.id, cart.id));
   }
   return { ok: true, cart: await getCartView(db, userId) };
 }
