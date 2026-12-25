@@ -1,12 +1,31 @@
-# Status — 2026-12-25 18:30 IST — ALL TASKS (1–18) + ALL FOUR BONUSES DONE
+# Status — 2026-12-25 — ALL TASKS (1–18) + BONUSES + EVALUATOR PASS DONE
 
-Twiggy Genie is built, tested, evaluated, deployed — and all four bonus features are live:
-voice in/out, Hinglish, time-of-day suggestions, and **group orders** (added 2026-12-25).
-Optional polish only (see "Ideas if there is time" at the end). Plan:
-`docs/superpowers/plans/2026-12-22-twiggy-genie.md`; design:
-`docs/superpowers/specs/2026-12-22-twiggy-genie-design.md`; group-orders design note:
-`docs/superpowers/specs/2026-12-24-group-orders-design.md`; architecture: `ARCHITECTURE.md`;
-executor ledger (git-ignored): `.superpowers/sdd/2026-12-22-twiggy-genie/progress.md`.
+Twiggy Genie is built, tested, evaluated, deployed — all four bonus features are live (voice
+in/out, Hinglish, time-of-day suggestions, group orders) and an evaluator review pass has been
+run and its fixes deployed (`docs/EVALUATION.md`, verdict Approve; commits `07b12de`, `027799a`).
+Deployed production code = `027799a` on `main` (GitHub pushed). Optional polish only (see
+"Ideas if there is time" at the end). Plan: `docs/superpowers/plans/2026-12-22-twiggy-genie.md`;
+design: `docs/superpowers/specs/2026-12-22-twiggy-genie-design.md`; group-orders design note:
+`docs/superpowers/specs/2026-12-24-group-orders-design.md`; evaluation:
+`docs/EVALUATION.md`; architecture: `ARCHITECTURE.md`; executor ledger (git-ignored):
+`.superpowers/sdd/2026-12-22-twiggy-genie/progress.md`.
+
+## Evaluator pass (2026-12-25) — fixed & deployed
+
+- **Profile normalisation (P1):** `/api/eval/token`, signup and `PATCH /api/me` accept variants
+  (`non-veg`, `vegetarian`, `bangalore`/`bombay`/`madras`/`new_delhi`, `Peanuts`, `tree nuts`,
+  `milk`, `wheat`, `soya`, `eggs`, `prawns`…); unknown allergens are kept (match nothing), unknown
+  diet/city still 400. Verified on production: `{"diet":"non-veg","city":"bangalore",
+  "allergens":["Peanuts","tree nuts"]}` → `nonveg` / `Bengaluru` / `["peanut","tree_nut"]`.
+- **Open-redirect hardening (P2):** `lib/safe-next.ts` rejects `//`, backslashes and control chars
+  in `?next=`; unit tests.
+- **Group member chat rule (P2):** prompt rule 11 now tells Genie that non-host members' cart
+  tools act on their own cart and to point them to `/group/<code>`; prompt test.
+- **Hygiene (P3):** removed dead re-exports + stale `EVAL_PRICE_*` comment; valid button markup in
+  the group restaurant picker; `poweredByHeader: false`.
+- Tests after fixes: **24 files / 126 tests pass**, `tsc` clean, build passes, **prod smoke 24/24**.
+- Remaining accepted/backlog findings (rate limits, security headers, group carts web-only,
+  housekeeping, contrast/touch-size polish) are listed in `docs/EVALUATION.md`.
 
 ## Group orders (bonus) — shipped & deployed 2026-12-25
 
