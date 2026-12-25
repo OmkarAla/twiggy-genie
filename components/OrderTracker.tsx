@@ -25,6 +25,8 @@ function formatWhen(iso: string): string {
       month: 'short',
       hour: 'numeric',
       minute: '2-digit',
+      // Fixed zone so SSR (UTC on Vercel) and the browser render identical text.
+      timeZone: 'Asia/Kolkata',
     });
   } catch {
     return iso;
