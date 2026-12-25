@@ -10,6 +10,15 @@ design: `docs/superpowers/specs/2026-12-22-twiggy-genie-design.md`; group-orders
 `docs/EVALUATION.md`; architecture: `ARCHITECTURE.md`; executor ledger (git-ignored):
 `.superpowers/sdd/2026-12-22-twiggy-genie/progress.md`.
 
+## Final production eval (2026-12-25, after group orders + evaluator deploy)
+
+- `evals/run.ts --base-url https://twiggy-genie-theta-bay.vercel.app --pace-ms 3000` →
+  `evals/report-prod.json` + `evals/RESULTS-prod.md`: **35/35 feasible passed (100 %), 0 failed,
+  5 no_candidates, 0 constraint violations, scenarios 9/9**, avg 2.85 tool calls, avg 31.8 s
+  (3 s pacing included), p95 57.1 s, 692,591 in / 6,881 out tokens, imputed $0.2250 (billed
+  $0.00), 0 Groq fallbacks. README production table updated.
+- MCP smoke on production: 24/24.
+
 ## Evaluator pass (2026-12-25) — fixed & deployed
 
 - **Profile normalisation (P1):** `/api/eval/token`, signup and `PATCH /api/me` accept variants
